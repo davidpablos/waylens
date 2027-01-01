@@ -1,0 +1,12 @@
+{
+  "name": "waylens",
+  "version": "1.0.0",
+  "description": "Inside modern map routing: interactive 60 FPS WebGL2 visualizer comparing Dijkstra, A*, Bidirectional A*, ALT Landmarks, and Contraction Hierarchies on real OpenStreetMap cities.",
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/serve.mjs",
+    "start": "node scripts/serve.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "license": "MIT"
+}

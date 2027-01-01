@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Waylens — Cómo encuentran rutas los mapas modernos</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://unpkg.com/maplibre-gl@5.2.0/dist/maplibre-gl.css"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles/main.css" />
+  </head>
+  <body>
+    <div id="map"></div>
+
+    <!-- Loading Splash -->
+    <div id="loading-overlay" class="loading-overlay">
+      <div class="loading-card">
+        <div class="masthead-row">
+          <span class="wordmark">WAYLENS</span>
+          <span class="coord-stamp">MADRID · OSM</span>
+        </div>
+        <p id="loading-status" class="loading-status">Cargando mapa de calles de Madrid…</p>
+        <div class="loading-bar"><div class="loading-bar-fill"></div></div>
+      </div>
+    </div>
+
+    <!-- Single Clean Left Story & Control Panel -->
+    <aside class="story-rail">
+      <header class="rail-header">
+        <div class="masthead-row">
+          <h1 class="wordmark">WAYLENS</h1>
+          <span class="coord-stamp">MADRID</span>
+        </div>
+        <p class="rail-subtitle">Cómo calculan rutas los mapas en milisegundos</p>
+      </header>
+
+      <!-- Mode Tabs -->
+      <nav class="tab-bar" role="tablist" aria-label="Modo">
+        <button class="tab-btn active" data-mode="single">Guía 1–5</button>
+        <button class="tab-btn" data-mode="race">Duelo</button>
+        <button class="tab-btn" data-mode="xray">Rayos X</button>
+      </nav>
+
+      <div class="rail-body">
+        <!-- Route Selector (compact single row) -->
+        <section class="block route-block">
+          <div class="block-head">
+            <span>Ruta en Madrid</span>
+            <div class="inline-tools">
+              <button id="btn-swap" class="text-btn" title="Invertir origen y destino">A⇄B</button>
+              <button id="btn-random" class="text-btn" title="Ruta aleatoria (R)">Azar</button>
+            </div>
+          </div>
+          <select id="preset-select" class="route-select" aria-label="Elegir ruta en Madrid"></select>
+        </section>
+
+        <!-- MODE 1: Guided 5-Step Story -->
+        <section id="section-single" class="block story-block">
+          <div class="step-nav-row">
+            <div id="step-pills" class="step-pills"></div>
+            <span id="step-counter" class="mono step-counter">1 / 5</span>
+          </div>
+
+          <div class="story-card">
+            <div class="story-kicker-row">
+              <span id="story-algo-badge" class="story-badge">Dijkstra · 1959</span>
+            </div>
+            <h2 id="story-title" class="story-title">Buscar a ciegas</h2>
+            <p id="story-summary" class="story-summary"></p>
+            <p id="story-takeaway" class="story-takeaway"></p>
+            <div id="story-legend" class="legend-row"></div>
+          </div>
+
+          <div class="story-nav-buttons">
+            <button id="btn-prev-step" class="nav-step-btn">← Anterior</button>
+            <button id="btn-next-step" class="nav-step-btn primary">Siguiente: A* →</button>
+          </div>
+
+          <!-- Optional Technical Details (hidden by default so beginners aren't overwhelmed) -->
+          <details class="tech-details">
+            <summary>Ver fórmula y detalles técnicos</summary>
+            <div class="tech-body">
+              <code id="tech-formula" class="formula-line"></code>
+              <p id="tech-note" class="tech-copy"></p>
+              <div id="tech-stats" class="tech-stats mono"></div>
+            </div>
+          </details>
+        </section>
+
+        <!-- MODE 2: Head-to-Head Duel -->
+        <section id="section-race" class="block hidden">
+          <div class="block-head">
+            <span>Comparar dos algoritmos</span>
+          </div>
+          <p class="caption">
+            Lanza dos algoritmos a la vez sobre la misma ruta para ver cuánto menos explora uno
+            frente al otro.
+          </p>
+          <div class="race-grid">
+            <label class="field">
+              <span>Primero</span>
+              <select id="race-left"></select>
+            </label>
+            <span class="vs-sep">VS</span>
+            <label class="field">
+              <span>Segundo</span>
+              <select id="race-right"></select>
+            </label>
+          </div>
+          <div class="duel-shortcuts">
+            <button class="flat-btn" data-duel="dijkstra,ch">Dijkstra vs CH</button>
+            <button class="flat-btn" data-duel="astar,alt">A* vs ALT</button>
+            <button class="flat-btn" data-duel="dijkstra,astar">Dijkstra vs A*</button>
+          </div>
+          <div id="race-summary" class="race-summary"></div>
+        </section>
+
+        <!-- MODE 3: CH X-Ray -->
+        <section id="section-xray" class="block hidden">
+          <div class="block-head">
+            <span>Esqueleto de Madrid (CH)</span>
+            <span id="xray-rank-val" class="mono accent-text">TOP 25%</span>
+          </div>
+          <input
+            id="xray-slider"
+            type="range"
+            min="55"
+            max="98"
+            value="75"
+            step="1"
+            class="ruler-range"
+          />
+          <p class="caption">
+            Desliza hacia la derecha para borrar las calles pequeñas de barrio y ver cómo el
+            algoritmo descubre por sí solo la M-30, la Castellana y las grandes autovías.
+          </p>
+        </section>
+
+        <!-- Always-visible Simple Comparison Bars -->
+        <section class="block bench-block">
+          <div class="block-head">
+            <span>Cruces mirados en esta ruta</span>
+            <span class="meta-hint">menos es mejor</span>
+          </div>
+          <div id="benchmark-bars" class="bench-list"></div>
+        </section>
+      </div>
+
+      <!-- Minimal View Footer -->
+      <footer class="rail-footer">
+        <button id="toggle-3d" class="switch-btn" title="Alternar vista 2D / 3D">Vista 3D</button>
+        <button id="toggle-all-arcs" class="switch-btn" title="Mostrar todos los atajos descartados en CH">Atajos extra</button>
+        <button id="btn-fit" class="switch-btn" title="Centrar mapa en A y B">Centrar A–B</button>
+      </footer>
+    </aside>
+
+    <!-- Compact Top-Right Live Scoreboard Pill -->
+    <aside id="live-scoreboard" class="scoreboard">
+      <div class="score-main">
+        <span class="score-label" id="score-title">CRUCES MIRADOS</span>
+        <div class="score-number-row">
+          <span class="score-number mono" id="score-nodes">0</span>
+          <span class="score-badge mono hidden" id="score-speedup"></span>
+        </div>
+      </div>
+      <div class="score-meta mono">
+        <span id="score-route-time">--</span>
+        <span>·</span>
+        <span id="score-route-dist">--</span>
+        <span>·</span>
+        <span id="score-cpu">--</span>
+      </div>
+    </aside>
+
+    <!-- Bottom Playback Bar -->
+    <footer class="timeline-bar">
+      <div class="transport">
+        <button id="btn-play" class="btn-play" title="Reproducir / Pausar (Espacio)">❚❚</button>
+        <button id="btn-restart" class="btn-step" title="Ver de nuevo">↺</button>
+        <div class="rate-strip">
+          <button class="rate-btn" data-speed="0.5">0.5×</button>
+          <button class="rate-btn active" data-speed="1">1×</button>
+          <button class="rate-btn" data-speed="2.5">2.5×</button>
+        </div>
+      </div>
+
+      <div class="scrubber-col">
+        <div class="scrubber-readout mono">
+          <span id="scrub-label-left">Paso 0 / 0</span>
+          <span id="scrub-label-right" class="muted"></span>
+        </div>
+        <input
+          id="timeline-scrubber"
+          type="range"
+          min="0"
+          max="1000"
+          value="0"
+          step="1"
+          class="ruler-range"
+        />
+      </div>
+
+      <div class="bar-hint mono">
+        Clic en mapa: mover <span class="tag-a">A</span>/<span class="tag-b">B</span>
+      </div>
+    </footer>
+
+    <script src="https://unpkg.com/maplibre-gl@5.2.0/dist/maplibre-gl.js"></script>
+    <script type="module" src="./src/app.js"></script>
+  </body>
+</html>

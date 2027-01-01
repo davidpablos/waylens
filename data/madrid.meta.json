@@ -1,0 +1,112 @@
+{
+  "id": "madrid",
+  "name": "Madrid",
+  "country": "Spain",
+  "graphUrl": "/data/madrid.wlgraph.gz",
+  "initialView": {
+    "lon": -3.692,
+    "lat": 40.423,
+    "zoom": 12.1,
+    "pitch": 36,
+    "bearing": -8
+  },
+  "bbox": [
+    -3.8160221576690674,
+    40.32857131958008,
+    -3.567965030670166,
+    40.51740264892578
+  ],
+  "stats": {
+    "nodes": 34371,
+    "edges": 67073,
+    "chFwdEdges": 81368,
+    "chBwdEdges": 81571,
+    "shortcuts": 95866,
+    "landmarks": 12,
+    "maxSpeedKph": 102.6,
+    "rawBytes": 7625936,
+    "gzipBytes": 5388367,
+    "verified_samples": 40,
+    "max_abs_error_s": 0.000366,
+    "avg_dijkstra_settled": 18456.9,
+    "avg_ch_settled": 224.6,
+    "avg_ch_node_speedup": 82.2
+  },
+  "presets": [
+    {
+      "id": "barajas-casa-campo",
+      "name": "Aeropuerto Barajas → Casa de Campo",
+      "subtitle": "Cruce completo Este–Oeste por M-30/A-2 (CH brilla)",
+      "fromNode": 11232,
+      "toNode": 33067,
+      "from": [
+        -3.5913074016571045,
+        40.467506408691406
+      ],
+      "to": [
+        -3.7579007148742676,
+        40.41106033325195
+      ]
+    },
+    {
+      "id": "sol-bernabeu",
+      "name": "Puerta del Sol → Santiago Bernabéu",
+      "subtitle": "Eje clásico Norte por el Paseo de la Castellana",
+      "fromNode": 31639,
+      "toNode": 6425,
+      "from": [
+        -3.7036499977111816,
+        40.417598724365234
+      ],
+      "to": [
+        -3.6883554458618164,
+        40.4519157409668
+      ]
+    },
+    {
+      "id": "vallecas-moncloa",
+      "name": "Vallecas → Ciudad Universitaria",
+      "subtitle": "Diagonal urbana atravesando toda la almendra central",
+      "fromNode": 4525,
+      "toNode": 11795,
+      "from": [
+        -3.63668155670166,
+        40.381526947021484
+      ],
+      "to": [
+        -3.7273569107055664,
+        40.44435119628906
+      ]
+    },
+    {
+      "id": "plaza-mayor-retiro",
+      "name": "Plaza Mayor → Parque del Retiro",
+      "subtitle": "Laberinto de calles de sentido único en el centro histórico",
+      "fromNode": 31823,
+      "toNode": 3309,
+      "from": [
+        -3.7077362537384033,
+        40.41524124145508
+      ],
+      "to": [
+        -3.6777055263519287,
+        40.415470123291016
+      ]
+    },
+    {
+      "id": "chamartin-madrid-rio",
+      "name": "Estación Chamartín → Matadero / Madrid Río",
+      "subtitle": "Arteria Norte–Sur cruzando toda la ciudad",
+      "fromNode": 31878,
+      "toNode": 9336,
+      "from": [
+        -3.6833090782165527,
+        40.47181701660156
+      ],
+      "to": [
+        -3.6968748569488525,
+        40.39242172241211
+      ]
+    }
+  ]
+}

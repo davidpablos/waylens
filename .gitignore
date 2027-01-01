@@ -1,0 +1,15 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+pipeline/cache/
+*.osm.pbf
+
+# Node / OS
+node_modules/
+.DS_Store
+*.log
+
+# Raw large intermediate downloads (keep compiled city packs in data/)
+data/*.raw.*
