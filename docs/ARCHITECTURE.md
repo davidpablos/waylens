@@ -31,14 +31,16 @@ waylens/
 │   ├── pyproject.toml               # Dependencias exactas (osmnx, networkx, numpy, numba, scipy)
 │   ├── Dockerfile                   # Contenedor opcional para ejecutar el pipeline sin instalar nada en host
 │   ├── src/waylens_pipeline/
+│   │   ├── cities.py                # Catálogo editable de ciudades preconfiguradas y rutas icónicas
 │   │   ├── osm.py                   # Descarga OSMnx, componente fuertemente conexa (SCC) y tiempos de viaje
 │   │   ├── alt.py                   # Selección de 12 faros perimetrales + 24 Dijkstras en Numba
 │   │   ├── ch.py                    # Contraction Hierarchies (edge pool + witness search + verificador) en Numba
 │   │   ├── format.py                # Serializador y lector del formato binario .wlgraph (v1)
-│   │   └── build_city.py            # CLI `waylens-build`: orquesta, verifica 40 rutas y exporta data/
+│   │   └── build_city.py            # CLI `waylens-build`: compila presets o ciudades custom y actualiza cities.json
 │   └── tests/
-│       └── test_pipeline.py         # Tests pytest: admisibilidad ALT, exactitud CH y round-trip binario
+│       └── test_pipeline.py         # Tests pytest: ALT, CH, formato binario y manifiesto multi-ciudad
 ├── data/
+│   ├── cities.json                  # Manifiesto auto-actualizado con las ciudades disponibles para la web
 │   ├── madrid.wlgraph.gz            # Paquete binario precompilado de Madrid (34.371 nodos, 67.073 aristas)
 │   └── madrid.meta.json             # Vista inicial, estadísticas verificadas y 5 rutas icónicas de Madrid
 ├── web/                             # Frontend puro ES Modules (cero paso de build, cero npm)
@@ -123,6 +125,10 @@ Cada algoritmo implementa las condiciones exactas de la literatura para grafos *
   1. **Un solo panel izquierdo + 75 % de mapa libre:** Arranca en una historia guiada paso a paso (`1 / 5` Dijkstra → `5 / 5` CH) sobre **Puerta del Sol → Santiago Bernabéu**, usando `map.fitBounds` con *padding* asimétrico para que **A** y **B** queden siempre encuadrados en la zona visible.
   2. **Divulgación progresiva:** Explicaciones en español cotidiano y contador en vivo de *"Cruces mirados"* en primer plano; las fórmulas y métricas avanzadas quedan en un `<details>` desplegable opcional.
   3. **Separación visual en CH (cero telarañas):** En `algorithms.js`, la capa de suelo de CH registra únicamente calles reales locales alrededor de `A` y `B`, mientras que los *shortcuts* se elevan como arcos parabólicos 3D (`waylensLayer.js`). Por defecto solo se muestran los **arcos 3D ganadores** que forman la ruta (con un botón `Atajos extra` opcional para inspeccionar todos los candidatos descartados) y el mapa pasa automáticamente de 2D (pasos 1–4) a perspectiva 3D al entrar en el paso 5 (CH).
+
+### ADR-09 · Extensibilidad Multi-Ciudad mediante Manifiesto (`data/cities.json`)
+* **Decisión:** Desacoplar completamente el frontend de cualquier ciudad fija mediante un índice ligero `data/cities.json` mantenido automáticamente por `waylens-build`.
+* **Flujo:** El usuario puede compilar cualquiera de los presets de `pipeline/src/waylens_pipeline/cities.py` (`--city barcelona`) o cualquier coordenada del planeta (`--custom-id ... --lat ... --lon ... --dist-m ...`) sin modificar una sola línea de JavaScript. El frontend lee `data/cities.json`, puebla el selector superior (y soporta `?city=<id>` en la URL) y recarga el binario en caliente dentro del Web Worker.
 
 ---
 

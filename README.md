@@ -33,24 +33,55 @@ Abre `http://127.0.0.1:4173`.
 
 ---
 
-## Reconstruir el mapa de Madrid (Pipeline Python aislado)
+## Añadir nuevas ciudades (sin tocar JavaScript)
 
-El preprocesador offline extrae la red viaria de OpenStreetMap, calcula los 12 faros ALT y construye la jerarquía de Contraction Hierarchies acelerada con **Numba** (`~1.2 s` tras la descarga inicial).
+Waylens descubre automáticamente cualquier ciudad compilada leyendo `data/cities.json`. Cada vez que ejecutas `waylens-build`, se generan `<ciudad>.wlgraph.gz` + `<ciudad>.meta.json` y se actualiza `data/cities.json` automáticamente — la ciudad aparece al instante en el selector de la cabecera (y soporta enlace directo `?city=<id>`).
 
-### Con `uv` (entorno virtual aislado en `pipeline/.venv`)
+### Opción A · Ciudades preconfiguradas listas para compilar
+
+En `pipeline/src/waylens_pipeline/cities.py` ya vienen preparadas `madrid`, `barcelona`, `paris` y `manhattan` con rutas icónicas curadas:
+
+```bash
+# Con uv (entorno aislado en pipeline/.venv)
+cd pipeline
+uv sync --python 3.12
+uv run waylens-build --city barcelona --out-dir ../data
+
+# O totalmente aislado con Docker
+docker compose --profile pipeline run --rm pipeline --city barcelona --out-dir /workspace/data
+```
+
+### Opción B · Cualquier ciudad del mundo en 1 comando (sin editar código)
+
+Pasa las coordenadas del centro y el radio en metros (`--dist-m`); Waylens genera automáticamente 3 rutas de cruce y registra la ciudad en `data/cities.json`:
 
 ```bash
 cd pipeline
-uv sync --python 3.12
-uv run pytest -v
-uv run waylens-build --city madrid --landmarks 12 --out-dir ../data
+uv run waylens-build \
+  --custom-id sevilla \
+  --name "Sevilla" \
+  --country "Spain" \
+  --lat 37.3891 \
+  --lon -5.9845 \
+  --dist-m 7000 \
+  --out-dir ../data
 ```
 
-### Con Docker (totalmente aislado)
+### Opción C · Ciudad con rutas icónicas propias
 
-```bash
-docker compose --profile pipeline run --rm pipeline
-```
+1. Añade una entrada en `CITY_CONFIGS` dentro de `pipeline/src/waylens_pipeline/cities.py` (coordenadas `center`, radio `dist_m`, vista inicial y lista `presets` con coordenadas `[lon, lat]`).
+2. Ejecuta `uv run waylens-build --city <tu-ciudad> --out-dir ../data`.
+3. Recarga la web y elige tu ciudad en el desplegable superior.
+
+### Guía rápida para calibrar el tamaño (`--dist-m` y `--landmarks`)
+
+| Tipo de ciudad | `--dist-m` recomendado | Nodos aprox. | Tamaño `.wlgraph.gz` | Tiempo ALT + CH |
+| :--- | ---: | ---: | ---: | ---: |
+| Ciudad mediana (Bilbao, Sevilla, Valencia) | `6000` – `7500` m | 10k – 20k | 1.5 – 3.5 MB | ~0.5 s |
+| Gran capital (Madrid, Barcelona, París) | `8500` – `10500` m | 25k – 40k | 4.0 – 6.0 MB | ~1.2 s |
+| Megaciudad / área metropolitana | `12000` – `15000` m | 50k – 90k | 8.0 – 14 MB | ~3 – 5 s |
+
+> Consejo: mantén `--landmarks 12` (por defecto); subir a 16 apenas mejora ALT y añade ~30 % de tamaño al binario. Si quieres comprobar los tests del pipeline tras añadir ciudades: `cd pipeline && uv run pytest -v`.
 
 ---
 

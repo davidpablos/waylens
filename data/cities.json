@@ -1,0 +1,14 @@
+{
+  "defaultCity": "madrid",
+  "cities": [
+    {
+      "id": "madrid",
+      "name": "Madrid",
+      "country": "Spain",
+      "metaUrl": "/data/madrid.meta.json",
+      "nodes": 34371,
+      "edges": 67073,
+      "gzipBytes": 5390931
+    }
+  ]
+}

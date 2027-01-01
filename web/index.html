@@ -36,7 +36,7 @@
       <header class="rail-header">
         <div class="masthead-row">
           <h1 class="wordmark">WAYLENS</h1>
-          <span class="coord-stamp">MADRID</span>
+          <select id="city-select" class="city-select" aria-label="Elegir ciudad"></select>
         </div>
         <p class="rail-subtitle">Cómo calculan rutas los mapas en milisegundos</p>
       </header>
@@ -52,7 +52,7 @@
         <!-- Route Selector (compact single row) -->
         <section class="block route-block">
           <div class="block-head">
-            <span>Ruta en Madrid</span>
+            <span id="route-block-label">Ruta en Madrid</span>
             <div class="inline-tools">
               <button id="btn-swap" class="text-btn" title="Invertir origen y destino">A⇄B</button>
               <button id="btn-random" class="text-btn" title="Ruta aleatoria (R)">Azar</button>
@@ -125,7 +125,7 @@
         <!-- MODE 3: CH X-Ray -->
         <section id="section-xray" class="block hidden">
           <div class="block-head">
-            <span>Esqueleto de Madrid (CH)</span>
+            <span id="xray-city-label">Esqueleto de la ciudad (CH)</span>
             <span id="xray-rank-val" class="mono accent-text">TOP 25%</span>
           </div>
           <input
@@ -139,7 +139,7 @@
           />
           <p class="caption">
             Desliza hacia la derecha para borrar las calles pequeñas de barrio y ver cómo el
-            algoritmo descubre por sí solo la M-30, la Castellana y las grandes autovías.
+            algoritmo descubre por sí solo las circunvalaciones, grandes avenidas y autovías.
           </p>
         </section>
 

@@ -36,6 +36,8 @@ class WorkerClient {
 }
 
 const state = {
+  manifest: null,
+  cityId: 'madrid',
   meta: null,
   graphInfo: null,
   mode: 'single', // 'single' | 'race' | 'xray'
@@ -214,9 +216,10 @@ function renderStoryStep() {
   $('step-counter').textContent = `${idx + 1} / ${ALGO_ORDER.length}`;
   $('story-algo-badge').textContent = `${info.fullName} · ${info.year}`;
   $('story-algo-badge').style.color = info.color;
+  const cityName = state.meta?.name || 'la ciudad';
   $('story-title').textContent = info.title;
-  $('story-summary').textContent = info.summary;
-  $('story-takeaway').textContent = info.takeaway;
+  $('story-summary').textContent = info.summary.replaceAll('{city}', cityName);
+  $('story-takeaway').textContent = info.takeaway.replaceAll('{city}', cityName);
 
   $('story-legend').innerHTML = info.legend
     .map(
@@ -348,7 +351,7 @@ function updateStaticScoreboardMeta() {
     }
 
     $('tech-stats').textContent =
-      `Nodos: ${formatInt(r.nodesSettled)} (${((r.nodesSettled / state.graphInfo.numNodes) * 100).toFixed(1)}% de Madrid) · ` +
+      `Nodos: ${formatInt(r.nodesSettled)} (${((r.nodesSettled / state.graphInfo.numNodes) * 100).toFixed(1)}% de ${state.meta?.name || 'la ciudad'}) · ` +
       `Aristas: ${formatInt(r.edgesRelaxed)} · CPU: ${formatComputeMs(r.computeMs)}` +
       (r.shortcutsUnpacked > 0 ? ` · Shortcuts desempaquetados: ${r.shortcutsUnpacked}` : '');
   } else if (state.mode === 'race' && state.raceResult) {
@@ -377,7 +380,7 @@ function updateStaticScoreboardMeta() {
       })
       .join('');
   } else if (state.mode === 'xray') {
-    $('score-title').textContent = 'ESQUELETO CH DE MADRID';
+    $('score-title').textContent = `ESQUELETO CH · ${(state.meta?.name || '').toUpperCase()}`;
     $('score-nodes').textContent = `Top ${Math.round((1 - state.xrayMinRank) * 100)}%`;
     $('score-speedup').classList.add('hidden');
     $('score-route-time').textContent = `${formatInt(state.graphInfo.numNodes)} cruces`;
@@ -608,7 +611,75 @@ async function pickRandomRoute() {
   else await runCurrentQuery();
 }
 
+function populateCitySelect() {
+  const sel = $('city-select');
+  sel.innerHTML = '';
+  for (const c of state.manifest.cities) {
+    const opt = document.createElement('option');
+    opt.value = c.id;
+    opt.textContent = c.name;
+    sel.appendChild(opt);
+  }
+  sel.value = state.cityId;
+}
+
+async function loadCity(cityId, isInitial = false) {
+  const entry =
+    state.manifest.cities.find((c) => c.id === cityId) || state.manifest.cities[0];
+  state.cityId = entry.id;
+  $('city-select').value = entry.id;
+
+  const metaResp = await fetch(entry.metaUrl);
+  if (!metaResp.ok) throw new Error(`No se encontró ${entry.metaUrl}`);
+  state.meta = await metaResp.json();
+
+  if (isInitial) {
+    $('loading-status').textContent = `Cargando ${state.meta.name} (${(state.meta.stats.gzipBytes / 1e6).toFixed(1)} MB)…`;
+  }
+  state.graphInfo = await worker.call('LOAD_GRAPH', { url: state.meta.graphUrl });
+
+  $('route-block-label').textContent = `Ruta en ${state.meta.name}`;
+  $('xray-city-label').textContent = `Esqueleto de ${state.meta.name} (CH)`;
+  document.title = `Waylens — ${state.meta.name}`;
+
+  // Rebuild landmark markers for this city
+  for (const item of landmarkMarkers) item.marker.remove();
+  landmarkMarkers = state.graphInfo.landmarks.map((lm) => {
+    const el = document.createElement('div');
+    el.className = 'landmark-beacon';
+    el.style.display = 'none';
+    const marker = new maplibregl.Marker({ element: el }).setLngLat([lm.lon, lm.lat]).addTo(map);
+    return { index: lm.index, el, marker };
+  });
+
+  const startPreset =
+    state.meta.presets.find((p) => p.id === 'sol-bernabeu') || state.meta.presets[0];
+
+  state.activePresetId = startPreset.id;
+  state.srcNode = startPreset.fromNode;
+  state.dstNode = startPreset.toNode;
+  state.srcCoord = startPreset.from;
+  state.dstCoord = startPreset.to;
+  originMarker.setLngLat(startPreset.from);
+  destMarker.setLngLat(startPreset.to);
+
+  populateRouteSelect();
+  renderStoryStep();
+  fitRouteInViewport(state.mode === 'xray' || state.algorithm === 'ch' ? 42 : 0);
+
+  await runBenchmarkAll();
+  await runCurrentQuery();
+}
+
 function wireEvents() {
+  $('city-select').addEventListener('change', async (e) => {
+    const nextId = e.target.value;
+    const url = new URL(window.location.href);
+    url.searchParams.set('city', nextId);
+    window.history.replaceState({}, '', url);
+    await loadCity(nextId, false);
+  });
+
   document.querySelectorAll('.tab-btn').forEach((btn) => {
     btn.addEventListener('click', () => setMode(btn.dataset.mode));
   });
@@ -740,16 +811,18 @@ function wireEvents() {
 
 async function init() {
   try {
-    const metaResp = await fetch('/data/madrid.meta.json');
-    if (!metaResp.ok) throw new Error('No se encontró /data/madrid.meta.json');
-    state.meta = await metaResp.json();
+    const manifestResp = await fetch('/data/cities.json');
+    if (!manifestResp.ok) throw new Error('No se encontró /data/cities.json');
+    state.manifest = await manifestResp.json();
 
-    $('loading-status').textContent = `Cargando red de calles (${(state.meta.stats.gzipBytes / 1e6).toFixed(1)} MB)…`;
-    state.graphInfo = await worker.call('LOAD_GRAPH', { url: state.meta.graphUrl });
+    const params = new URLSearchParams(window.location.search);
+    const requestedCity = params.get('city');
+    const initialCityId =
+      (requestedCity && state.manifest.cities.some((c) => c.id === requestedCity)
+        ? requestedCity
+        : state.manifest.defaultCity) || state.manifest.cities[0].id;
 
-    // Start centered on Puerta del Sol -> Santiago Bernabéu in crisp 2D!
-    const startPreset =
-      state.meta.presets.find((p) => p.id === 'sol-bernabeu') || state.meta.presets[0];
+    populateCitySelect();
 
     map = new maplibregl.Map({
       container: 'map',
@@ -790,7 +863,7 @@ async function init() {
       element: createPinElement('A · Origen', 'origin'),
       draggable: true,
     })
-      .setLngLat(startPreset.from)
+      .setLngLat([-3.7035, 40.4169])
       .addTo(map);
     originMarker.on('dragend', () => setEndpointFromLngLat('origin', originMarker.getLngLat()));
 
@@ -798,7 +871,7 @@ async function init() {
       element: createPinElement('B · Destino', 'dest'),
       draggable: true,
     })
-      .setLngLat(startPreset.to)
+      .setLngLat([-3.6883, 40.4530])
       .addTo(map);
     destMarker.on('dragend', () => setEndpointFromLngLat('dest', destMarker.getLngLat()));
 
@@ -806,16 +879,8 @@ async function init() {
     meetingEl.className = 'meeting-pin';
     meetingEl.style.display = 'none';
     meetingMarker = new maplibregl.Marker({ element: meetingEl })
-      .setLngLat(startPreset.from)
+      .setLngLat([-3.7035, 40.4169])
       .addTo(map);
-
-    landmarkMarkers = state.graphInfo.landmarks.map((lm) => {
-      const el = document.createElement('div');
-      el.className = 'landmark-beacon';
-      el.style.display = 'none';
-      const marker = new maplibregl.Marker({ element: el }).setLngLat([lm.lon, lm.lat]).addTo(map);
-      return { index: lm.index, el, marker };
-    });
 
     map.on('click', (e) => {
       const which = state.clickNextPin;
@@ -825,20 +890,10 @@ async function init() {
 
     state.mode = 'single';
     state.algorithm = 'dijkstra';
-    state.activePresetId = startPreset.id;
-    state.srcNode = startPreset.fromNode;
-    state.dstNode = startPreset.toNode;
-    state.srcCoord = startPreset.from;
-    state.dstCoord = startPreset.to;
-
-    populateRouteSelect();
     populateRaceSelects();
-    renderStoryStep();
     wireEvents();
-    fitRouteInViewport(0);
 
-    await runBenchmarkAll();
-    await runCurrentQuery();
+    await loadCity(initialCityId, true);
 
     const overlay = $('loading-overlay');
     overlay.classList.add('fade-out');

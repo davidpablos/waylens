@@ -1,4 +1,4 @@
-"""CLI to build compiled Waylens city packs (.wlgraph.gz + .meta.json)."""
+"""CLI to build compiled Waylens city packs (.wlgraph.gz + .meta.json) and update data/cities.json."""
 
 from __future__ import annotations
 
@@ -10,58 +10,64 @@ import numpy as np
 
 from .alt import compute_alt_landmarks, dijkstra_all
 from .ch import build_contraction_hierarchy, ch_query_dist
+from .cities import CITY_CONFIGS
 from .format import WaylensGraph, write_graph
 from .osm import fetch_city_graph, snap_to_node
 
-CITY_CONFIGS = {
-    "madrid": {
-        "name": "Madrid",
-        "country": "Spain",
-        "center": (40.4230, -3.6920),
-        "dist_m": 10500,
-        "initial_view": {"lon": -3.6920, "lat": 40.4230, "zoom": 12.1, "pitch": 36, "bearing": -8},
-        "presets": [
+
+def generate_default_presets(graph: WaylensGraph, city_name: str) -> list[dict]:
+    """Generate 3 well-spaced routes automatically for custom cities without curated presets."""
+    min_lon, max_lon = float(np.min(graph.node_lon)), float(np.max(graph.node_lon))
+    min_lat, max_lat = float(np.min(graph.node_lat)), float(np.max(graph.node_lat))
+    cx = 0.5 * (min_lon + max_lon)
+    cy = 0.5 * (min_lat + max_lat)
+    dx = (max_lon - min_lon) * 0.32
+    dy = (max_lat - min_lat) * 0.32
+
+    specs = [
+        ("center-north", f"Centro → Norte ({city_name})", "Ruta urbana desde el centro hacia el norte", [cx, cy - dy * 0.25], [cx + dx * 0.15, cy + dy]),
+        ("west-east", f"Oeste → Este ({city_name})", "Cruce completo horizontal de la ciudad", [cx - dx, cy], [cx + dx, cy]),
+        ("south-north", f"Sur → Norte ({city_name})", "Cruce completo vertical de la ciudad", [cx - dx * 0.2, cy - dy], [cx + dx * 0.2, cy + dy]),
+    ]
+    out = []
+    for pid, name, subtitle, p_from, p_to in specs:
+        fn = snap_to_node(graph.node_lon, graph.node_lat, p_from[0], p_from[1])
+        tn = snap_to_node(graph.node_lon, graph.node_lat, p_to[0], p_to[1])
+        out.append(
             {
-                "id": "barajas-casa-campo",
-                "name": "Aeropuerto Barajas → Casa de Campo",
-                "subtitle": "Cruce completo Este–Oeste por M-30/A-2 (CH brilla)",
-                "from": [-3.5915, 40.4675],
-                "to": [-3.7605, 40.4150],
-            },
-            {
-                "id": "sol-bernabeu",
-                "name": "Puerta del Sol → Santiago Bernabéu",
-                "subtitle": "Eje clásico Norte por el Paseo de la Castellana",
-                "from": [-3.7035, 40.4169],
-                "to": [-3.6883, 40.4530],
-            },
-            {
-                "id": "vallecas-moncloa",
-                "name": "Vallecas → Ciudad Universitaria",
-                "subtitle": "Diagonal urbana atravesando toda la almendra central",
-                "from": [-3.6370, 40.3820],
-                "to": [-3.7275, 40.4438],
-            },
-            {
-                "id": "plaza-mayor-retiro",
-                "name": "Plaza Mayor → Parque del Retiro",
-                "subtitle": "Laberinto de calles de sentido único en el centro histórico",
-                "from": [-3.7074, 40.4154],
-                "to": [-3.6790, 40.4148],
-            },
-            {
-                "id": "chamartin-madrid-rio",
-                "name": "Estación Chamartín → Matadero / Madrid Río",
-                "subtitle": "Arteria Norte–Sur cruzando toda la ciudad",
-                "from": [-3.6824, 40.4721],
-                "to": [-3.6975, 40.3917],
-            },
-        ],
-    }
-}
+                "id": pid,
+                "name": name,
+                "subtitle": subtitle,
+                "fromNode": fn,
+                "toNode": tn,
+                "from": [float(graph.node_lon[fn]), float(graph.node_lat[fn])],
+                "to": [float(graph.node_lon[tn]), float(graph.node_lat[tn])],
+            }
+        )
+    return out
 
 
-def verify_graph(g: WaylensGraph, samples: int = 50, seed: int = 42) -> dict:
+def update_city_manifest(out_dir: Path, city_entry: dict) -> Path:
+    """Create or update data/cities.json so the web UI discovers the new city automatically."""
+    manifest_path = out_dir / "cities.json"
+    if manifest_path.exists():
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    else:
+        manifest = {"defaultCity": city_entry["id"], "cities": []}
+
+    cities = [c for c in manifest.get("cities", []) if c["id"] != city_entry["id"]]
+    cities.append(city_entry)
+    # Keep default city first, then alphabetical
+    default_id = manifest.get("defaultCity", city_entry["id"])
+    cities.sort(key=lambda c: (0 if c["id"] == default_id else 1, c["name"].lower()))
+    manifest["defaultCity"] = default_id
+    manifest["cities"] = cities
+
+    manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return manifest_path
+
+
+def verify_graph(g: WaylensGraph, samples: int = 40, seed: int = 42) -> dict:
     rng = np.random.default_rng(seed)
     n = g.num_nodes
     max_abs_err = 0.0
@@ -108,20 +114,51 @@ def verify_graph(g: WaylensGraph, samples: int = 50, seed: int = 42) -> dict:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Build a Waylens binary city pack.")
-    parser.add_argument("--city", default="madrid", choices=list(CITY_CONFIGS.keys()))
-    parser.add_argument("--landmarks", type=int, default=12)
+    parser = argparse.ArgumentParser(
+        description="Build a Waylens binary city pack from OpenStreetMap (preset or custom coordinates)."
+    )
+    parser.add_argument(
+        "--city",
+        choices=list(CITY_CONFIGS.keys()),
+        help="Built-in city preset from cities.py (e.g. madrid, barcelona, paris, manhattan).",
+    )
+    parser.add_argument("--custom-id", help="Slug ID for a custom city (e.g. sevilla, bilbao, tokyo).")
+    parser.add_argument("--name", help="Display name for a custom city (e.g. 'Sevilla').")
+    parser.add_argument("--country", default="", help="Country label for a custom city.")
+    parser.add_argument("--lat", type=float, help="Center latitude for a custom city.")
+    parser.add_argument("--lon", type=float, help="Center longitude for a custom city.")
+    parser.add_argument("--dist-m", type=int, default=None, help="Radius in meters around center.")
+    parser.add_argument("--landmarks", type=int, default=12, help="Number of ALT perimeter landmarks.")
     parser.add_argument("--out-dir", type=Path, default=Path("../data"))
     parser.add_argument("--cache-dir", type=Path, default=Path("cache"))
     parser.add_argument("--verify-samples", type=int, default=40)
     args = parser.parse_args()
 
-    cfg = CITY_CONFIGS[args.city]
-    cache_file = args.cache_dir / f"{args.city}.graphml"
+    if args.custom_id:
+        if args.lat is None or args.lon is None:
+            parser.error("--custom-id requires --lat and --lon")
+        city_id = args.custom_id.strip().lower()
+        city_name = args.name or city_id.capitalize()
+        country = args.country or "Custom"
+        center = (args.lat, args.lon)
+        dist_m = args.dist_m or 8000
+        initial_view = {"lon": args.lon, "lat": args.lat, "zoom": 12.4, "pitch": 0, "bearing": 0}
+        curated_presets = None
+    else:
+        city_id = args.city or "madrid"
+        cfg = CITY_CONFIGS[city_id]
+        city_name = cfg["name"]
+        country = cfg["country"]
+        center = cfg["center"]
+        dist_m = args.dist_m or cfg["dist_m"]
+        initial_view = cfg["initial_view"]
+        curated_presets = cfg["presets"]
+
+    cache_file = args.cache_dir / f"{city_id}.graphml"
 
     raw = fetch_city_graph(
-        center=cfg["center"],
-        dist_m=cfg["dist_m"],
+        center=center,
+        dist_m=dist_m,
         cache_path=cache_file,
     )
 
@@ -171,35 +208,35 @@ def main() -> None:
 
     out_dir = args.out_dir.resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
-    bin_path = out_dir / f"{args.city}.wlgraph.gz"
+    bin_path = out_dir / f"{city_id}.wlgraph.gz"
     raw_bytes, gz_bytes = write_graph(graph, bin_path, compress=True)
-    print(
-        f"[out] Wrote {bin_path} ({gz_bytes / 1e6:.2f} MB gzipped, {raw_bytes / 1e6:.2f} MB raw)"
-    )
+    print(f"[out] Wrote {bin_path} ({gz_bytes / 1e6:.2f} MB gzipped, {raw_bytes / 1e6:.2f} MB raw)")
 
-    # Snap curated presets to real graph nodes
-    presets = []
-    for p in cfg["presets"]:
-        from_node = snap_to_node(graph.node_lon, graph.node_lat, p["from"][0], p["from"][1])
-        to_node = snap_to_node(graph.node_lon, graph.node_lat, p["to"][0], p["to"][1])
-        presets.append(
-            {
-                "id": p["id"],
-                "name": p["name"],
-                "subtitle": p["subtitle"],
-                "fromNode": from_node,
-                "toNode": to_node,
-                "from": [float(graph.node_lon[from_node]), float(graph.node_lat[from_node])],
-                "to": [float(graph.node_lon[to_node]), float(graph.node_lat[to_node])],
-            }
-        )
+    if curated_presets is not None:
+        presets = []
+        for p in curated_presets:
+            from_node = snap_to_node(graph.node_lon, graph.node_lat, p["from"][0], p["from"][1])
+            to_node = snap_to_node(graph.node_lon, graph.node_lat, p["to"][0], p["to"][1])
+            presets.append(
+                {
+                    "id": p["id"],
+                    "name": p["name"],
+                    "subtitle": p["subtitle"],
+                    "fromNode": from_node,
+                    "toNode": to_node,
+                    "from": [float(graph.node_lon[from_node]), float(graph.node_lat[from_node])],
+                    "to": [float(graph.node_lon[to_node]), float(graph.node_lat[to_node])],
+                }
+            )
+    else:
+        presets = generate_default_presets(graph, city_name)
 
     meta = {
-        "id": args.city,
-        "name": cfg["name"],
-        "country": cfg["country"],
-        "graphUrl": f"/data/{args.city}.wlgraph.gz",
-        "initialView": cfg["initial_view"],
+        "id": city_id,
+        "name": city_name,
+        "country": country,
+        "graphUrl": f"/data/{city_id}.wlgraph.gz",
+        "initialView": initial_view,
         "bbox": [
             float(np.min(graph.node_lon)),
             float(np.min(graph.node_lat)),
@@ -221,9 +258,23 @@ def main() -> None:
         "presets": presets,
     }
 
-    meta_path = out_dir / f"{args.city}.meta.json"
-    meta_path.write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
+    meta_path = out_dir / f"{city_id}.meta.json"
+    meta_path.write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"[out] Wrote {meta_path}")
+
+    manifest_path = update_city_manifest(
+        out_dir,
+        {
+            "id": city_id,
+            "name": city_name,
+            "country": country,
+            "metaUrl": f"/data/{city_id}.meta.json",
+            "nodes": graph.num_nodes,
+            "edges": graph.num_edges,
+            "gzipBytes": gz_bytes,
+        },
+    )
+    print(f"[out] Updated manifest {manifest_path}")
 
 
 if __name__ == "__main__":

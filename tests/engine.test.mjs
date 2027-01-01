@@ -11,6 +11,7 @@ import { ALGORITHMS, RoutingScratch, runAlgorithm } from '../web/src/engine/algo
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_PATH = path.resolve(__dirname, '..', 'data', 'madrid.wlgraph.gz');
 const META_PATH = path.resolve(__dirname, '..', 'data', 'madrid.meta.json');
+const MANIFEST_PATH = path.resolve(__dirname, '..', 'data', 'cities.json');
 
 function loadMadridGraph() {
   const gz = fs.readFileSync(DATA_PATH);
@@ -19,7 +20,11 @@ function loadMadridGraph() {
   return parseWlGraph(ab);
 }
 
-test('Madrid .wlgraph.gz loads cleanly with valid dimensions and metadata', () => {
+test('cities.json manifest and Madrid .wlgraph.gz load cleanly', () => {
+  assert.ok(fs.existsSync(MANIFEST_PATH), 'data/cities.json must exist');
+  const manifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, 'utf-8'));
+  assert.ok(Array.isArray(manifest.cities) && manifest.cities.length >= 1);
+  assert.ok(manifest.cities.some((c) => c.id === 'madrid'));
   assert.ok(fs.existsSync(DATA_PATH), 'data/madrid.wlgraph.gz must exist');
   assert.ok(fs.existsSync(META_PATH), 'data/madrid.meta.json must exist');
 

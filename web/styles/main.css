@@ -160,6 +160,26 @@ body {
   border-radius: 2px;
 }
 
+.city-select {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink);
+  background: var(--panel-alt);
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+  padding: 2px 6px;
+  outline: none;
+  cursor: pointer;
+}
+
+.city-select:hover,
+.city-select:focus {
+  border-color: var(--signal);
+}
+
 .rail-subtitle {
   margin-top: 4px;
   font-size: 11.5px;

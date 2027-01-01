@@ -139,3 +139,18 @@ def test_alt_admissibility_and_ch_exactness(tmp_path: Path):
     assert g2.num_edges == g.num_edges
     assert np.allclose(g2.ch_fwd_weight, g.ch_fwd_weight)
     assert np.array_equal(g2.ch_bwd_mid, g.ch_bwd_mid)
+
+
+def test_city_manifest_upsert_and_default_presets(tmp_path: Path):
+    import json
+    from waylens_pipeline.build_city import update_city_manifest
+
+    m1 = update_city_manifest(tmp_path, {"id": "madrid", "name": "Madrid", "country": "Spain", "metaUrl": "/data/madrid.meta.json"})
+    update_city_manifest(tmp_path, {"id": "barcelona", "name": "Barcelona", "country": "Spain", "metaUrl": "/data/barcelona.meta.json"})
+    update_city_manifest(tmp_path, {"id": "madrid", "name": "Madrid", "country": "Spain", "metaUrl": "/data/madrid.meta.json", "nodes": 34371})
+
+    data = json.loads(m1.read_text(encoding="utf-8"))
+    assert data["defaultCity"] == "madrid"
+    assert [c["id"] for c in data["cities"]] == ["madrid", "barcelona"]
+    assert data["cities"][0]["nodes"] == 34371
+

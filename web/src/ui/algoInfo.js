@@ -13,7 +13,7 @@ export const ALGO_META = {
     color: '#6488ea',
     summary:
       'Sale de A probando todas las calles a su alrededor en círculo, sin saber hacia dónde está B. Siempre acierta con la ruta más rápida, pero desperdicia tiempo mirando barrios en dirección contraria.',
-    takeaway: 'Fíjate cómo inunda medio Madrid antes de tropezar con B.',
+    takeaway: 'Fíjate cómo inunda media ciudad antes de tropezar con B.',
     legend: [
       { color: '#6488ea', label: 'Calles que va probando' },
       { color: '#fff6e0', label: 'Ruta más rápida' },
@@ -70,7 +70,7 @@ export const ALGO_META = {
     year: '2005',
     color: '#e0a82e',
     summary:
-      'Antes de abrir la web medimos cuánto se tarda desde 12 puntos fijos en los bordes de Madrid (los rombos dorados). Comparando tiempos con esos faros, el algoritmo sabe casi al segundo cuánto falta de verdad.',
+      'Antes de abrir la web medimos cuánto se tarda desde 12 puntos fijos en los bordes de {city} (los rombos dorados). Comparando tiempos con esos faros, el algoritmo sabe casi al segundo cuánto falta de verdad.',
     takeaway: 'Los faros iluminados en oro comprimen la búsqueda en un pasillo muy estrecho.',
     legend: [
       { color: '#e0a82e', label: 'Corredor guiado por faros' },
@@ -89,8 +89,8 @@ export const ALGO_META = {
     year: '2008',
     color: '#e85d2a',
     summary:
-      'Cuando cruzas Madrid no piensas esquina por esquina: subes a una gran avenida o la M-30 y bajas al final. CH resume barrios en atajos (los arcos 3D): sube desde A y B, se junta arriba y despliega los atajos en calles reales.',
-    takeaway: 'Apenas toca ~200–350 cruces y salta distritos enteros por los arcos 3D.',
+      'Cuando cruzas {city} no piensas esquina por esquina: subes a una gran avenida o circunvalación y bajas al final. CH resume barrios en atajos (los arcos 3D): sube desde A y B, se junta arriba y despliega los atajos en calles reales.',
+    takeaway: 'Apenas toca ~150–350 cruces y salta distritos enteros por los arcos 3D.',
     legend: [
       { color: '#e85d2a', label: 'Subida local desde A' },
       { color: '#94c4fa', label: 'Subida local desde B' },
