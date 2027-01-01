@@ -1,162 +1,169 @@
 /**
- * Dedicated Web Worker hosting the Waylens binary graph and all 5 routing engines.
- * Keeps the main UI thread locked at 60 FPS and transfers GPU vertex buffers zero-copy.
+ * Dedicated Web Worker backed by Rust -> WebAssembly (`waylens-core` + `waylens-wasm`).
+ * Keeps the UI thread locked at 60 FPS and transfers GPU buffers zero-copy.
  */
 
-import {
-  extractChXrayGeometry,
-  maybeDecompressGzip,
-  parseWlGraph,
-  snapToNearestNode,
-} from './graph.js';
-import { ALGORITHMS, RoutingScratch, runAlgorithm } from './algorithms.js';
+import initWasm, { WaylensEngine } from '../wasm/waylens_wasm.js';
 
-let graph = null;
-let scratch = null;
+let wasmReady = false;
+let engine = null;
 
-function serializeResultForTransfer(res, transferList) {
-  transferList.push(res.pathNodes.buffer);
-  transferList.push(res.pathCoords.buffer);
-  transferList.push(res.exploredBuffer.buffer);
-  transferList.push(res.shortcutArcs.buffer);
-  transferList.push(res.activeLandmarks.buffer);
+async function ensureWasm() {
+  if (!wasmReady) {
+    await initWasm();
+    wasmReady = true;
+  }
+}
+
+function extractRouteResult(out, computeMs, transferList) {
+  const pathNodes = out.path_nodes();
+  const pathCoords = out.path_coords();
+  const pathLonLat = out.path_lon_lat();
+  const exploredBuffer = out.explored_buffer();
+  const shortcutArcs = out.shortcut_arcs();
+  const activeLandmarks = out.active_landmarks();
+  const meetArr = out.meeting_lon_lat();
+
+  const res = {
+    algorithm: out.algorithm(),
+    found: out.found(),
+    travelTimeSec: out.travel_time_sec(),
+    distanceMeters: out.distance_meters(),
+    computeMs,
+    nodesSettled: out.nodes_settled(),
+    edgesRelaxed: out.edges_relaxed(),
+    shortcutsUnpacked: out.shortcuts_unpacked(),
+    maxStep: out.max_step(),
+    pathNodes,
+    pathCoords,
+    pathLonLat,
+    exploredBuffer,
+    exploredEdgeCount: out.explored_edge_count(),
+    shortcutArcs,
+    shortcutArcCount: out.shortcut_arc_count(),
+    activeLandmarks,
+    meetingLonLat: meetArr.length === 2 ? [meetArr[0], meetArr[1]] : null,
+  };
+
+  out.free();
+
+  transferList.push(
+    pathNodes.buffer,
+    pathCoords.buffer,
+    pathLonLat.buffer,
+    exploredBuffer.buffer,
+    shortcutArcs.buffer,
+    activeLandmarks.buffer,
+  );
   return res;
 }
 
-function buildPathLonLat(g, pathNodes) {
-  const out = new Float32Array(pathNodes.length * 2);
-  for (let i = 0; i < pathNodes.length; i++) {
-    const u = pathNodes[i];
-    out[i * 2] = g.nodeLon[u];
-    out[i * 2 + 1] = g.nodeLat[u];
-  }
-  return out;
+function runTimed(algorithm, src, dst, recordTrace) {
+  const t0 = performance.now();
+  const out = engine.run_query(algorithm, src, dst, recordTrace);
+  const ms = performance.now() - t0;
+  return { out, ms };
 }
 
 self.onmessage = async (event) => {
   const { id, type, payload } = event.data;
   try {
+    await ensureWasm();
+
     if (type === 'LOAD_GRAPH') {
       const resp = await fetch(payload.url);
       if (!resp.ok) throw new Error(`Failed to fetch ${payload.url}: ${resp.status}`);
-      const rawBuf = await resp.arrayBuffer();
-      const buf = await maybeDecompressGzip(rawBuf);
-      graph = parseWlGraph(buf);
-      scratch = new RoutingScratch(graph.numNodes);
-
-      // Prepare landmark coordinates for ALT visual beacons
-      const landmarks = [];
-      for (let k = 0; k < graph.numLandmarks; k++) {
-        const node = graph.landmarkNodes[k];
-        landmarks.push({
-          index: k,
-          node,
-          lon: graph.nodeLon[node],
-          lat: graph.nodeLat[node],
-        });
+      const bytes = new Uint8Array(await resp.arrayBuffer());
+      if (engine) {
+        engine.free();
+        engine = null;
       }
-
-      self.postMessage({
-        id,
-        ok: true,
-        result: {
-          numNodes: graph.numNodes,
-          numEdges: graph.numEdges,
-          numChFwdEdges: graph.numChFwdEdges,
-          numChBwdEdges: graph.numChBwdEdges,
-          numLandmarks: graph.numLandmarks,
-          maxRank: graph.maxRank,
-          maxSpeedKph: Math.round(graph.maxSpeedMps * 3.6),
-          bbox: graph.bbox,
-          landmarks,
-        },
-      });
+      // Rust/WASM decompresses .wlgraph.gz and parses CSR directly!
+      engine = new WaylensEngine(bytes);
+      const info = JSON.parse(engine.graph_info_json());
+      self.postMessage({ id, ok: true, result: info });
       return;
     }
 
-    if (!graph) throw new Error('Graph not loaded yet.');
+    if (!engine) throw new Error('WASM graph engine not loaded yet.');
 
     if (type === 'SNAP_NODE') {
-      const node = snapToNearestNode(graph, payload.lon, payload.lat);
-      self.postMessage({
-        id,
-        ok: true,
-        result: {
-          node,
-          lon: graph.nodeLon[node],
-          lat: graph.nodeLat[node],
-          rank: graph.nodeRank[node],
-        },
-      });
+      const snap = JSON.parse(engine.snap_node_json(payload.lon, payload.lat));
+      self.postMessage({ id, ok: true, result: snap });
       return;
     }
 
     if (type === 'RUN_SINGLE') {
       const { algorithm, src, dst } = payload;
-      // Measure pure compute speed without trace overhead first for honest microsecond metrics
-      const pure = runAlgorithm(algorithm, graph, scratch, src, dst, false);
-      const traced = runAlgorithm(algorithm, graph, scratch, src, dst, true);
-      traced.computeMs = pure.computeMs;
-      traced.pathLonLat = buildPathLonLat(graph, traced.pathNodes);
+      const pure = runTimed(algorithm, src, dst, false);
+      pure.out.free();
+      const traced = runTimed(algorithm, src, dst, true);
       const transfer = [];
-      serializeResultForTransfer(traced, transfer);
-      transfer.push(traced.pathLonLat.buffer);
-      self.postMessage({ id, ok: true, result: traced }, transfer);
+      const result = extractRouteResult(traced.out, pure.ms, transfer);
+      self.postMessage({ id, ok: true, result }, transfer);
       return;
     }
 
     if (type === 'RUN_RACE') {
       const { leftAlgo, rightAlgo, src, dst } = payload;
-      const pureL = runAlgorithm(leftAlgo, graph, scratch, src, dst, false);
-      const pureR = runAlgorithm(rightAlgo, graph, scratch, src, dst, false);
-      const left = runAlgorithm(leftAlgo, graph, scratch, src, dst, true);
-      const right = runAlgorithm(rightAlgo, graph, scratch, src, dst, true);
-      left.computeMs = pureL.computeMs;
-      right.computeMs = pureR.computeMs;
-      left.pathLonLat = buildPathLonLat(graph, left.pathNodes);
-      right.pathLonLat = buildPathLonLat(graph, right.pathNodes);
+      const pureL = runTimed(leftAlgo, src, dst, false);
+      pureL.out.free();
+      const pureR = runTimed(rightAlgo, src, dst, false);
+      pureR.out.free();
+
+      const tracedL = runTimed(leftAlgo, src, dst, true);
+      const tracedR = runTimed(rightAlgo, src, dst, true);
       const transfer = [];
-      serializeResultForTransfer(left, transfer);
-      serializeResultForTransfer(right, transfer);
-      transfer.push(left.pathLonLat.buffer, right.pathLonLat.buffer);
+      const left = extractRouteResult(tracedL.out, pureL.ms, transfer);
+      const right = extractRouteResult(tracedR.out, pureR.ms, transfer);
       self.postMessage({ id, ok: true, result: { left, right } }, transfer);
       return;
     }
 
     if (type === 'RUN_BENCHMARK') {
       const { src, dst } = payload;
-      const names = Object.keys(ALGORITHMS);
+      const names = ['dijkstra', 'astar', 'bi_astar', 'alt', 'ch'];
       const rows = [];
       for (const name of names) {
-        // Warm up + take median of 3 runs for stable timing on fast algorithms (CH!)
+        const repeats = name === 'ch' ? 11 : 5;
         const times = [];
-        let last = null;
-        const repeats = name === 'ch' ? 9 : 3;
+        let stats = null;
         for (let i = 0; i < repeats; i++) {
-          last = runAlgorithm(name, graph, scratch, src, dst, false);
-          times.push(last.computeMs);
+          const { out, ms } = runTimed(name, src, dst, false);
+          times.push(ms);
+          if (i === repeats - 1) {
+            stats = {
+              algorithm: out.algorithm(),
+              found: out.found(),
+              travelTimeSec: out.travel_time_sec(),
+              distanceMeters: out.distance_meters(),
+              nodesSettled: out.nodes_settled(),
+              edgesRelaxed: out.edges_relaxed(),
+              shortcutsUnpacked: out.shortcuts_unpacked(),
+            };
+          }
+          out.free();
         }
         times.sort((a, b) => a - b);
-        rows.push({
-          algorithm: name,
-          found: last.found,
-          travelTimeSec: last.travelTimeSec,
-          distanceMeters: last.distanceMeters,
-          computeMs: times[Math.floor(times.length / 2)],
-          nodesSettled: last.nodesSettled,
-          edgesRelaxed: last.edgesRelaxed,
-          shortcutsUnpacked: last.shortcutsUnpacked,
-        });
+        rows.push({ ...stats, computeMs: times[Math.floor(times.length / 2)] });
       }
       self.postMessage({ id, ok: true, result: { rows } });
       return;
     }
 
     if (type === 'GET_XRAY') {
-      const minRankRatio = payload?.minRankRatio ?? 0.72;
-      const xray = extractChXrayGeometry(graph, minRankRatio);
-      const transfer = [xray.roadBuffer.buffer, xray.arcBuffer.buffer];
-      self.postMessage({ id, ok: true, result: xray }, transfer);
+      const ratio = payload?.minRankRatio ?? 0.75;
+      const xray = engine.get_xray(ratio);
+      const roadBuffer = xray.road_buffer();
+      const arcBuffer = xray.arc_buffer();
+      const result = {
+        roadBuffer,
+        roadEdgeCount: xray.road_edge_count(),
+        arcBuffer,
+        arcCount: xray.arc_count(),
+      };
+      xray.free();
+      self.postMessage({ id, ok: true, result }, [roadBuffer.buffer, arcBuffer.buffer]);
       return;
     }
 

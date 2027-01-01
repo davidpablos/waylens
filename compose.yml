@@ -10,11 +10,19 @@ services:
       - ./data:/app/data:ro
     restart: unless-stopped
 
-  pipeline:
+  wasm:
     build:
       context: .
-      dockerfile: pipeline/Dockerfile
-    profiles: ["pipeline"]
+      dockerfile: docker/wasm-builder.Dockerfile
+    profiles: ["wasm"]
+    volumes:
+      - .:/workspace
+
+  cli:
+    build:
+      context: .
+      dockerfile: docker/cli.Dockerfile
+    profiles: ["cli"]
     volumes:
       - ./data:/workspace/data
-      - ./pipeline/cache:/workspace/pipeline/cache
+      - ./cache:/workspace/cache

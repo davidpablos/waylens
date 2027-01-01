@@ -1,0 +1,9 @@
+[package]
+name = "waylens-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Core CSR graph, binary .wlgraph format, ALT & Contraction Hierarchies builders, and 5 exact routing engines."
+
+[dependencies]
+flate2 = { version = "1.0", default-features = false, features = ["rust_backend"] }

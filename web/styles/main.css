@@ -194,6 +194,17 @@ body {
   color: var(--ink);
 }
 
+.wasm-badge {
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--signal);
+  border: 1px solid rgba(232, 93, 42, 0.55);
+  background: rgba(232, 93, 42, 0.1);
+  padding: 1px 4px;
+  border-radius: 2px;
+}
+
 .coord-stamp {
   font-family: var(--font-mono);
   font-size: 10px;

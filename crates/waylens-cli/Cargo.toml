@@ -1,0 +1,17 @@
+[package]
+name = "waylens-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Offline OpenStreetMap extractor, ALT landmark builder, and Contraction Hierarchies CLI in pure Rust."
+
+[[bin]]
+name = "waylens-build"
+path = "src/main.rs"
+
+[dependencies]
+waylens-core = { path = "../waylens-core" }
+clap = { version = "4", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ureq = { version = "2", features = ["json"] }

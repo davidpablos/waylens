@@ -1,15 +1,12 @@
-# Python
-.venv/
-__pycache__/
-*.pyc
-.pytest_cache/
-pipeline/cache/
-*.osm.pbf
+# Rust
+target/
+crates/*/cache/
+cache/
 
 # Node / OS
 node_modules/
 .DS_Store
 *.log
 
-# Raw large intermediate downloads (keep compiled city packs in data/)
+# Raw intermediate downloads (keep compiled city packs in data/ and built WASM in web/src/wasm/)
 data/*.raw.*
