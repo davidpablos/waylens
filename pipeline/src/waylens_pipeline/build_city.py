@@ -235,7 +235,7 @@ def main() -> None:
         "id": city_id,
         "name": city_name,
         "country": country,
-        "graphUrl": f"/data/{city_id}.wlgraph.gz",
+        "graphUrl": f"data/{city_id}.wlgraph.gz",
         "initialView": initial_view,
         "bbox": [
             float(np.min(graph.node_lon)),
@@ -268,7 +268,7 @@ def main() -> None:
             "id": city_id,
             "name": city_name,
             "country": country,
-            "metaUrl": f"/data/{city_id}.meta.json",
+            "metaUrl": f"data/{city_id}.meta.json",
             "nodes": graph.num_nodes,
             "edges": graph.num_edges,
             "gzipBytes": gz_bytes,

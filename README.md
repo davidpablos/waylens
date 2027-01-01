@@ -31,6 +31,14 @@ node scripts/serve.mjs
 
 Abre `http://127.0.0.1:4173`.
 
+### Opción 3 · Despliegue gratuito en GitHub Pages
+
+El repo incluye el workflow `.github/workflows/pages.yml` que ejecuta los tests y publica la app estática automáticamente en cada push a `main`:
+
+1. En GitHub, entra en **Settings → Pages**.
+2. En **Build and deployment → Source**, selecciona **GitHub Actions**.
+3. En ~30 segundos quedará disponible en `https://davidpablos.github.io/waylens/`.
+
 ---
 
 ## Añadir nuevas ciudades (sin tocar JavaScript)

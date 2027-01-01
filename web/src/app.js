@@ -79,6 +79,11 @@ let lastRouteSliceCount = -1;
 
 const $ = (id) => document.getElementById(id);
 
+function resolveAssetUrl(pathStr) {
+  const clean = String(pathStr || '').replace(/^\/+/, '');
+  return new URL(clean, window.location.href).href;
+}
+
 function formatTime(sec) {
   if (!Number.isFinite(sec)) return '—';
   const m = Math.floor(sec / 60);
@@ -629,14 +634,14 @@ async function loadCity(cityId, isInitial = false) {
   state.cityId = entry.id;
   $('city-select').value = entry.id;
 
-  const metaResp = await fetch(entry.metaUrl);
+  const metaResp = await fetch(resolveAssetUrl(entry.metaUrl));
   if (!metaResp.ok) throw new Error(`No se encontró ${entry.metaUrl}`);
   state.meta = await metaResp.json();
 
   if (isInitial) {
     $('loading-status').textContent = `Cargando ${state.meta.name} (${(state.meta.stats.gzipBytes / 1e6).toFixed(1)} MB)…`;
   }
-  state.graphInfo = await worker.call('LOAD_GRAPH', { url: state.meta.graphUrl });
+  state.graphInfo = await worker.call('LOAD_GRAPH', { url: resolveAssetUrl(state.meta.graphUrl) });
 
   $('route-block-label').textContent = `Ruta en ${state.meta.name}`;
   $('xray-city-label').textContent = `Esqueleto de ${state.meta.name} (CH)`;
@@ -811,8 +816,8 @@ function wireEvents() {
 
 async function init() {
   try {
-    const manifestResp = await fetch('/data/cities.json');
-    if (!manifestResp.ok) throw new Error('No se encontró /data/cities.json');
+    const manifestResp = await fetch(resolveAssetUrl('data/cities.json'));
+    if (!manifestResp.ok) throw new Error('No se encontró data/cities.json');
     state.manifest = await manifestResp.json();
 
     const params = new URLSearchParams(window.location.search);

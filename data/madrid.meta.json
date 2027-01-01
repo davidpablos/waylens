@@ -2,7 +2,7 @@
   "id": "madrid",
   "name": "Madrid",
   "country": "Spain",
-  "graphUrl": "/data/madrid.wlgraph.gz",
+  "graphUrl": "data/madrid.wlgraph.gz",
   "initialView": {
     "lon": -3.692,
     "lat": 40.423,
