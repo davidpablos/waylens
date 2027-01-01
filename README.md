@@ -1,73 +1,79 @@
+> **English** · [Español](README.es.md)
+
 # Waylens
 
-**Inside modern map routing.** Visualizador interactivo en WebGL2 a 60 FPS para comparar cómo resuelven rutas sobre el mapa real de **Madrid (OpenStreetMap)** cinco algoritmos exactos —desde **Dijkstra (1959)** hasta **Contraction Hierarchies (2008)**, la técnica detrás de los motores de mapas modernos que enrutan en microsegundos.
+**Inside modern map routing.** An interactive 60 FPS WebGL2 visualizer comparing five exact shortest-path algorithms on real **OpenStreetMap** road networks (starting with **Madrid**) — from **Dijkstra (1959)** to **Contraction Hierarchies (2008)**, the technique behind modern routing engines that answer city-wide queries in microseconds.
 
-* **100 % gratuito y sin API keys:** Datos de OpenStreetMap + teselas vectoriales oscuras de OpenFreeMap + cómputo 100 % en el navegador (Web Worker).
-* **5 algoritmos exactos verificados entre sí:** `Dijkstra`, `A*`, `Bidirectional A*` (potencial consistente), `ALT` (12 faros perimetrales) y `Contraction Hierarchies` (con desempaquetado recursivo de atajos y arcos 3D).
-* **Modos de análisis:**
-  * **Guía 1–5:** recorrido paso a paso en español claro sobre la misma ruta (de Dijkstra a Contraction Hierarchies), con contador en vivo de cruces mirados, leyendas visuales y detalles técnicos desplegables.
-  * **Duelo:** enfrenta dos motores simultáneamente sobre la misma ruta con *timeline scrubber* sincronizado en GPU (ej. **Dijkstra vs. CH**: 32.922 cruces frente a 331).
-  * **Rayos X:** filtra Madrid por rango de contracción para ver emerger la M-30, la Castellana y los atajos 3D jerárquicos.
+🌐 **Live demo:** https://davidpablos.github.io/waylens/ *(desktop & mobile, EN / ES)*
+
+* **100% free, zero API keys:** OpenStreetMap road data + OpenFreeMap Dark vector tiles + all routing runs client-side inside a Web Worker.
+* **5 exact routing engines cross-verified against each other:** `Dijkstra`, `A*`, `Bidirectional A*` (consistent potential), `ALT` (12 perimeter landmarks), and `Contraction Hierarchies` (with recursive shortcut unpacking and 3D shortcut arches).
+* **Three interactive modes:**
+  * **Guide 1–5:** plain-language step-by-step walkthrough on the same route (from Dijkstra to Contraction Hierarchies), with a live ticking intersection counter, visual legends, and collapsible technical formulas.
+  * **Duel:** race two engines simultaneously on the same route with a GPU-scrubbed timeline (e.g. **Dijkstra vs. CH**: 32,922 intersections vs. 331).
+  * **X-Ray:** filter any city by contraction rank to watch ring roads, avenues, and 3D highway shortcuts emerge purely from graph math.
 
 ---
 
-## Arranque rápido (aislado del host)
+## Quick Start (Host-Isolated)
 
-### Opción 1 · Docker (cero dependencias en tu máquina)
+### Option 1 · Docker (zero host dependencies)
 
 ```bash
 docker compose up --build web
 ```
 
-Abre `http://localhost:4173`.
+Open `http://localhost:4173`.
 
-### Opción 2 · Local con Node.js (sin `npm install`)
+### Option 2 · Local Node.js (zero `npm install` or build step)
 
-El paquete precompilado de Madrid (`data/madrid.wlgraph.gz`, 5.4 MB) ya está listo:
+The precompiled Madrid binary pack (`data/madrid.wlgraph.gz`, 5.4 MB) is included:
 
 ```bash
 node scripts/serve.mjs
 ```
 
-Abre `http://127.0.0.1:4173`.
+Open `http://127.0.0.1:4173`.
 
-### Opción 3 · Despliegue gratuito en GitHub Pages
+### Option 3 · Free GitHub Pages Deployment
 
-El repo incluye el workflow `.github/workflows/pages.yml` que ejecuta los tests y publica la app estática automáticamente en cada push a `main`:
+The repository includes `.github/workflows/pages.yml`, which runs the exactness test suite and publishes the static site on every push to `main`:
 
-1. En GitHub, entra en **Settings → Pages**.
-2. En **Build and deployment → Source**, selecciona **GitHub Actions**.
-3. En ~30 segundos quedará disponible en `https://davidpablos.github.io/waylens/`.
+1. In GitHub, open **Settings → Pages**.
+2. Under **Build and deployment → Source**, choose **GitHub Actions**.
+3. Your live instance will be available at `https://davidpablos.github.io/waylens/`.
 
 ---
 
-## Añadir nuevas ciudades (sin tocar JavaScript)
+## Adding New Cities (No JavaScript Changes Needed)
 
-Waylens descubre automáticamente cualquier ciudad compilada leyendo `data/cities.json`. Cada vez que ejecutas `waylens-build`, se generan `<ciudad>.wlgraph.gz` + `<ciudad>.meta.json` y se actualiza `data/cities.json` automáticamente — la ciudad aparece al instante en el selector de la cabecera (y soporta enlace directo `?city=<id>`).
+Waylens automatically discovers every compiled city via `data/cities.json`. Running `waylens-build` generates `<city>.wlgraph.gz` + `<city>.meta.json` and updates `data/cities.json` — the city appears immediately in the header selector (and supports deep links like `?city=barcelona&lang=en`).
 
-### Opción A · Ciudades preconfiguradas listas para compilar
+Road graphs are fetched from **OpenStreetMap** via `osmnx` (Overpass API) once during offline preprocessing and cached locally; the dark vector basemap comes from **OpenFreeMap**, which covers the entire planet with zero API keys.
 
-En `pipeline/src/waylens_pipeline/cities.py` ya vienen preparadas `madrid`, `barcelona`, `paris` y `manhattan` con rutas icónicas curadas:
+### Option A · Built-in City Presets
+
+`pipeline/src/waylens_pipeline/cities.py` already includes curated configs for `madrid`, `barcelona`, `paris`, and `manhattan`:
 
 ```bash
-# Con uv (entorno aislado en pipeline/.venv)
+# With uv (isolated virtualenv in pipeline/.venv)
 cd pipeline
 uv sync --python 3.12
 uv run waylens-build --city barcelona --out-dir ../data
 
-# O totalmente aislado con Docker
+# Or fully isolated with Docker
 docker compose --profile pipeline run --rm pipeline --city barcelona --out-dir /workspace/data
 ```
 
-### Opción B · Cualquier ciudad del mundo en 1 comando (sin editar código)
+### Option B · Any City on Earth in One Command
 
-Pasa las coordenadas del centro y el radio en metros (`--dist-m`); Waylens genera automáticamente 3 rutas de cruce y registra la ciudad en `data/cities.json`:
+Pass center coordinates (`--lat`, `--lon`) and radius in meters (`--dist-m`); Waylens automatically generates 3 cross-city routes and registers the city in `data/cities.json`:
 
 ```bash
 cd pipeline
 uv run waylens-build \
-  --custom-id sevilla \
-  --name "Sevilla" \
+  --custom-id seville \
+  --name "Seville" \
   --country "Spain" \
   --lat 37.3891 \
   --lon -5.9845 \
@@ -75,50 +81,50 @@ uv run waylens-build \
   --out-dir ../data
 ```
 
-### Opción C · Ciudad con rutas icónicas propias
+### Option C · Custom City with Curated Iconic Routes
 
-1. Añade una entrada en `CITY_CONFIGS` dentro de `pipeline/src/waylens_pipeline/cities.py` (coordenadas `center`, radio `dist_m`, vista inicial y lista `presets` con coordenadas `[lon, lat]`).
-2. Ejecuta `uv run waylens-build --city <tu-ciudad> --out-dir ../data`.
-3. Recarga la web y elige tu ciudad en el desplegable superior.
+1. Add a new entry to `CITY_CONFIGS` in `pipeline/src/waylens_pipeline/cities.py` (`center`, `dist_m`, `initial_view`, and `presets` with `[lon, lat]` coordinates).
+2. Run `uv run waylens-build --city <your-city> --out-dir ../data`.
+3. Reload the app and select your city in the top dropdown.
 
-### Guía rápida para calibrar el tamaño (`--dist-m` y `--landmarks`)
+### Sizing Guide (`--dist-m` & `--landmarks`)
 
-| Tipo de ciudad | `--dist-m` recomendado | Nodos aprox. | Tamaño `.wlgraph.gz` | Tiempo ALT + CH |
+| City size | Recommended `--dist-m` | Approx. nodes | `.wlgraph.gz` size | ALT + CH build time |
 | :--- | ---: | ---: | ---: | ---: |
-| Ciudad mediana (Bilbao, Sevilla, Valencia) | `6000` – `7500` m | 10k – 20k | 1.5 – 3.5 MB | ~0.5 s |
-| Gran capital (Madrid, Barcelona, París) | `8500` – `10500` m | 25k – 40k | 4.0 – 6.0 MB | ~1.2 s |
-| Megaciudad / área metropolitana | `12000` – `15000` m | 50k – 90k | 8.0 – 14 MB | ~3 – 5 s |
+| Medium city (Bilbao, Seville, Zurich) | `6000` – `7500` m | 10k – 20k | 1.5 – 3.5 MB | ~0.5 s |
+| Major capital (Madrid, Barcelona, Paris) | `8500` – `10500` m | 25k – 40k | 4.0 – 6.0 MB | ~1.2 s |
+| Megacity / metro area | `12000` – `15000` m | 50k – 90k | 8.0 – 14 MB | ~3 – 5 s |
 
-> Consejo: mantén `--landmarks 12` (por defecto); subir a 16 apenas mejora ALT y añade ~30 % de tamaño al binario. Si quieres comprobar los tests del pipeline tras añadir ciudades: `cd pipeline && uv run pytest -v`.
+> Tip: keep `--landmarks 12` (default); increasing to 16 barely tightens ALT while growing the binary by ~30%.
 
 ---
 
-## Tests de exactitud
+## Correctness Tests
 
-Verifican que los 5 algoritmos devuelven exactamente el mismo tiempo óptimo y que todos los shortcuts desempaquetados por CH corresponden a calles reales de Madrid:
+Verify that all 5 algorithms return the exact same optimal travel time and that every shortcut unpacked by CH maps to real road edges:
 
 ```bash
-# Motor JS sobre el grafo real de Madrid (5 presets + 25 rutas aleatorias)
+# JS engines on real Madrid graph (all presets + 25 random routes + manifest)
 node --test tests/*.test.mjs
 
-# Pipeline Python (ALT admisibilidad + CH exactitud + formato binario)
+# Python pipeline (ALT admissibility + CH exactness + binary round-trip + manifest)
 cd pipeline && uv run pytest -v
 ```
 
 ---
 
-## Atajos de teclado
+## Keyboard Shortcuts
 
-| Tecla | Acción |
+| Key | Action |
 | :--- | :--- |
-| `1` – `5` | Saltar directamente a Dijkstra, A\*, Bi-A\*, ALT o CH |
-| `←` / `→` | Paso anterior / siguiente en la **Guía 1–5** |
-| `Espacio` | Reproducir / pausar la animación |
-| `R` | Generar ruta aleatoria en Madrid |
-| Clic / Arrastrar | Fijar o mover los pines **A · Origen** y **B · Destino** |
+| `1` – `5` | Jump directly to Dijkstra, A\*, Bi-A\*, ALT, or CH |
+| `←` / `→` | Previous / next step in **Guide 1–5** |
+| `Space` | Play / pause animation |
+| `R` | Generate a random route |
+| Click / Drag | Set or drag **A · Origin** and **B · Dest** pins |
 
 ---
 
-## Documentación técnica y aprendizaje
+## Architecture & Learning Guide
 
-Todas las decisiones arquitectónicas, el formato binario `.wlgraph`, las demostraciones matemáticas de los 5 algoritmos y los detalles de WebGL2 están documentados en [**docs/ARCHITECTURE.md**](docs/ARCHITECTURE.md).
+All architectural decisions (ADR-01 through ADR-09), the binary `.wlgraph` layout, directed-graph proofs for all 5 algorithms, and WebGL2 GPU scrubbing details are documented in [**docs/ARCHITECTURE.md**](docs/ARCHITECTURE.md) (also available in Spanish: [docs/ARCHITECTURE.es.md](docs/ARCHITECTURE.es.md)).

@@ -37,20 +37,23 @@
         <div class="masthead-row">
           <div class="masthead-left">
             <h1 class="wordmark">WAYLENS</h1>
-            <select id="city-select" class="city-select" aria-label="Elegir ciudad"></select>
+            <select id="city-select" class="city-select" aria-label="City"></select>
           </div>
-          <button id="btn-mobile-sheet" class="mobile-sheet-toggle mono" aria-expanded="true">
-            ▼ Mapa
-          </button>
+          <div class="masthead-actions">
+            <button id="btn-lang" class="lang-toggle mono" title="Switch language (EN / ES)">EN</button>
+            <button id="btn-mobile-sheet" class="mobile-sheet-toggle mono" aria-expanded="true">
+              ▼ Mapa
+            </button>
+          </div>
         </div>
-        <p class="rail-subtitle">Cómo calculan rutas los mapas en milisegundos</p>
+        <p id="rail-subtitle" class="rail-subtitle">How modern maps find routes in milliseconds</p>
       </header>
 
       <!-- Mode Tabs -->
-      <nav class="tab-bar" role="tablist" aria-label="Modo">
-        <button class="tab-btn active" data-mode="single">Guía 1–5</button>
-        <button class="tab-btn" data-mode="race">Duelo</button>
-        <button class="tab-btn" data-mode="xray">Rayos X</button>
+      <nav class="tab-bar" role="tablist" aria-label="Mode">
+        <button id="tab-single" class="tab-btn active" data-mode="single">Guide 1–5</button>
+        <button id="tab-race" class="tab-btn" data-mode="race">Duel</button>
+        <button id="tab-xray" class="tab-btn" data-mode="xray">X-Ray</button>
       </nav>
 
       <div class="rail-body">
@@ -90,7 +93,7 @@
 
           <!-- Optional Technical Details (hidden by default so beginners aren't overwhelmed) -->
           <details class="tech-details">
-            <summary>Ver fórmula y detalles técnicos</summary>
+            <summary id="tech-summary-label">Show formula & technical details</summary>
             <div class="tech-body">
               <code id="tech-formula" class="formula-line"></code>
               <p id="tech-note" class="tech-copy"></p>
@@ -102,20 +105,17 @@
         <!-- MODE 2: Head-to-Head Duel -->
         <section id="section-race" class="block hidden">
           <div class="block-head">
-            <span>Comparar dos algoritmos</span>
+            <span id="race-head-label">Compare two algorithms</span>
           </div>
-          <p class="caption">
-            Lanza dos algoritmos a la vez sobre la misma ruta para ver cuánto menos explora uno
-            frente al otro.
-          </p>
+          <p id="race-caption-label" class="caption"></p>
           <div class="race-grid">
             <label class="field">
-              <span>Primero</span>
+              <span id="race-first-label">First</span>
               <select id="race-left"></select>
             </label>
             <span class="vs-sep">VS</span>
             <label class="field">
-              <span>Segundo</span>
+              <span id="race-second-label">Second</span>
               <select id="race-right"></select>
             </label>
           </div>
@@ -130,7 +130,7 @@
         <!-- MODE 3: CH X-Ray -->
         <section id="section-xray" class="block hidden">
           <div class="block-head">
-            <span id="xray-city-label">Esqueleto de la ciudad (CH)</span>
+            <span id="xray-city-label">City backbone (CH)</span>
             <span id="xray-rank-val" class="mono accent-text">TOP 25%</span>
           </div>
           <input
@@ -142,17 +142,14 @@
             step="1"
             class="ruler-range"
           />
-          <p class="caption">
-            Desliza hacia la derecha para borrar las calles pequeñas de barrio y ver cómo el
-            algoritmo descubre por sí solo las circunvalaciones, grandes avenidas y autovías.
-          </p>
+          <p id="xray-caption-label" class="caption"></p>
         </section>
 
         <!-- Always-visible Simple Comparison Bars -->
         <section class="block bench-block">
           <div class="block-head">
-            <span>Cruces mirados en esta ruta</span>
-            <span class="meta-hint">menos es mejor</span>
+            <span id="bench-head-label">Intersections checked on this route</span>
+            <span id="bench-hint-label" class="meta-hint">lower is better</span>
           </div>
           <div id="benchmark-bars" class="bench-list"></div>
         </section>
@@ -212,8 +209,8 @@
         />
       </div>
 
-      <div class="bar-hint mono">
-        Clic en mapa: mover <span class="tag-a">A</span>/<span class="tag-b">B</span>
+      <div id="bar-hint" class="bar-hint mono">
+        Click map: move <span class="tag-a">A</span>/<span class="tag-b">B</span>
       </div>
     </footer>
 

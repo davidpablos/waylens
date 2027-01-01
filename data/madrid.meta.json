@@ -36,6 +36,7 @@
     {
       "id": "barajas-casa-campo",
       "name": "Aeropuerto Barajas → Casa de Campo",
+      "name_en": "Barajas Airport → Casa de Campo",
       "subtitle": "Cruce completo Este–Oeste por M-30/A-2 (CH brilla)",
       "fromNode": 11232,
       "toNode": 33067,
@@ -81,6 +82,7 @@
     {
       "id": "plaza-mayor-retiro",
       "name": "Plaza Mayor → Parque del Retiro",
+      "name_en": "Plaza Mayor → Retiro Park",
       "subtitle": "Laberinto de calles de sentido único en el centro histórico",
       "fromNode": 31823,
       "toNode": 3309,
@@ -96,6 +98,7 @@
     {
       "id": "chamartin-madrid-rio",
       "name": "Estación Chamartín → Matadero / Madrid Río",
+      "name_en": "Chamartín Station → Madrid Río",
       "subtitle": "Arteria Norte–Sur cruzando toda la ciudad",
       "fromNode": 31878,
       "toNode": 9336,

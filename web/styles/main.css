@@ -147,9 +147,32 @@ body {
 .masthead-left {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
-  flex: 1;
+  min-width: 0;
+}
+
+.masthead-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.lang-toggle {
+  border: 1px solid var(--line-strong);
+  background: var(--panel-alt);
+  color: var(--ink-muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  padding: 2px 6px;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.lang-toggle:hover {
+  color: var(--ink);
+  border-color: var(--signal);
 }
 
 .mobile-sheet-toggle {

@@ -1,13 +1,10 @@
 /**
- * Waylens Guided Story Controller:
- *  - Starts clean on Step 1/5 (Dijkstra) on Puerta del Sol -> Santiago Bernabéu
- *  - Auto-frames A and B in the open viewport (never hidden behind panels!)
- *  - Smooth 2D top-down for steps 1–4, auto-tilts to 3D for Contraction Hierarchies (step 5)
- *  - Live ticking counter synced to playback scrubbing + automatic 5-algorithm comparison
+ * Waylens Guided Story Controller (Bilingual EN / ES, Multi-City, Responsive Desktop + Mobile).
  */
 
 import { WaylensLayer } from './viz/waylensLayer.js';
-import { ALGO_META, ALGO_ORDER } from './ui/algoInfo.js';
+import { ALGO_ORDER, getAlgoText } from './ui/algoInfo.js';
+import { detectInitialLang, formatInt as fmtInt, saveLang, t } from './ui/i18n.js';
 
 const OPENFREEMAP_DARK_STYLE = 'https://tiles.openfreemap.org/styles/dark';
 
@@ -36,6 +33,7 @@ class WorkerClient {
 }
 
 const state = {
+  lang: detectInitialLang(),
   manifest: null,
   cityId: 'madrid',
   meta: null,
@@ -70,7 +68,9 @@ const worker = new WorkerClient();
 const waylensLayer = new WaylensLayer();
 let map = null;
 let originMarker = null;
+let originPinEl = null;
 let destMarker = null;
+let destPinEl = null;
 let meetingMarker = null;
 let meetingEl = null;
 let landmarkMarkers = [];
@@ -78,6 +78,8 @@ let activeRouteCoords = [];
 let lastRouteSliceCount = -1;
 
 const $ = (id) => document.getElementById(id);
+const tr = (key, vars) => t(state.lang, key, vars);
+const formatInt = (n) => fmtInt(state.lang, n);
 
 function resolveAssetUrl(pathStr) {
   const clean = String(pathStr || '').replace(/^\/+/, '');
@@ -102,15 +104,65 @@ function formatComputeMs(ms) {
   return `${ms.toFixed(1)} ms`;
 }
 
-function formatInt(n) {
-  return Math.round(n).toLocaleString('es-ES');
-}
-
 function createPinElement(label, cls) {
   const el = document.createElement('div');
   el.className = `waylens-pin ${cls}`;
   el.textContent = label;
   return el;
+}
+
+function applyStaticTranslations() {
+  const cityName = state.meta?.name || 'Madrid';
+  document.documentElement.lang = state.lang;
+  document.title = tr('pageTitle', { city: cityName });
+
+  $('btn-lang').textContent = state.lang === 'es' ? 'EN' : 'ES';
+  $('rail-subtitle').textContent = tr('subtitle');
+  $('tab-single').textContent = tr('tabSingle');
+  $('tab-race').textContent = tr('tabRace');
+  $('tab-xray').textContent = tr('tabXray');
+  $('route-block-label').textContent = tr('routeInCity', { city: cityName });
+  $('btn-swap').title = tr('swapTitle');
+  $('btn-random').textContent = tr('random');
+  $('btn-random').title = tr('randomTitle');
+  $('tech-summary-label').textContent = tr('techSummary');
+  $('race-head-label').textContent = tr('raceHead');
+  $('race-caption-label').textContent = tr('raceCaption');
+  $('race-first-label').textContent = tr('raceFirst');
+  $('race-second-label').textContent = tr('raceSecond');
+  $('xray-city-label').textContent = tr('xrayHead', { city: cityName });
+  $('xray-caption-label').textContent = tr('xrayCaption');
+  $('bench-head-label').textContent = tr('benchHead');
+  $('bench-hint-label').textContent = tr('benchHint');
+  $('toggle-3d').textContent = tr('footer3d');
+  $('toggle-all-arcs').textContent = tr('footerArcs');
+  $('btn-fit').textContent = tr('footerCenter');
+  $('btn-play').title = tr('playTitle');
+  $('btn-restart').title = tr('restartTitle');
+  $('bar-hint').innerHTML = tr('barHintHtml');
+
+  const collapsed = $('story-rail')?.classList.contains('mobile-collapsed');
+  $('btn-mobile-sheet').textContent = collapsed ? tr('mobileGuide') : tr('mobileMap');
+
+  if (originPinEl) originPinEl.textContent = tr('pinOrigin');
+  if (destPinEl) destPinEl.textContent = tr('pinDest');
+}
+
+function setLanguage(nextLang) {
+  state.lang = nextLang === 'es' ? 'es' : 'en';
+  saveLang(state.lang);
+  const url = new URL(window.location.href);
+  url.searchParams.set('lang', state.lang);
+  window.history.replaceState({}, '', url);
+
+  applyStaticTranslations();
+  if (state.meta) {
+    populateRouteSelect();
+    renderStoryStep();
+    renderBenchmarkBars();
+    updateStaticScoreboardMeta();
+    syncPlaybackToGpu();
+  }
 }
 
 function setRouteGeoJson(pathLonLat) {
@@ -184,12 +236,12 @@ function populateRouteSelect() {
   for (const p of state.meta.presets) {
     const opt = document.createElement('option');
     opt.value = p.id;
-    opt.textContent = p.name;
+    opt.textContent = state.lang === 'en' && p.name_en ? p.name_en : p.name;
     sel.appendChild(opt);
   }
   const customOpt = document.createElement('option');
   customOpt.value = '__custom__';
-  customOpt.textContent = 'Ruta personalizada (pines A → B)';
+  customOpt.textContent = tr('customRouteOption');
   sel.appendChild(customOpt);
   sel.value = state.activePresetId || '__custom__';
 }
@@ -200,14 +252,15 @@ function populateRaceSelects() {
   left.innerHTML = '';
   right.innerHTML = '';
   for (const id of ALGO_ORDER) {
+    const info = getAlgoText(id, state.lang);
     const optL = document.createElement('option');
     optL.value = id;
-    optL.textContent = ALGO_META[id].shortName;
+    optL.textContent = info.shortName;
     left.appendChild(optL);
 
     const optR = document.createElement('option');
     optR.value = id;
-    optR.textContent = ALGO_META[id].shortName;
+    optR.textContent = info.shortName;
     right.appendChild(optR);
   }
   left.value = state.raceLeft;
@@ -216,13 +269,13 @@ function populateRaceSelects() {
 
 function renderStoryStep() {
   const idx = ALGO_ORDER.indexOf(state.algorithm);
-  const info = ALGO_META[state.algorithm];
+  const info = getAlgoText(state.algorithm, state.lang);
+  const cityName = state.meta?.name || 'Madrid';
 
-  // Step pills 1..5
   const pills = $('step-pills');
   pills.innerHTML = '';
   ALGO_ORDER.forEach((id, i) => {
-    const m = ALGO_META[id];
+    const m = getAlgoText(id, state.lang);
     const btn = document.createElement('button');
     btn.className = `step-pill ${id === state.algorithm ? 'active' : ''}`;
     btn.style.setProperty('--pill-color', m.color);
@@ -235,7 +288,6 @@ function renderStoryStep() {
   $('step-counter').textContent = `${idx + 1} / ${ALGO_ORDER.length}`;
   $('story-algo-badge').textContent = `${info.fullName} · ${info.year}`;
   $('story-algo-badge').style.color = info.color;
-  const cityName = state.meta?.name || 'la ciudad';
   $('story-title').textContent = info.title;
   $('story-summary').textContent = info.summary.replaceAll('{city}', cityName);
   $('story-takeaway').textContent = info.takeaway.replaceAll('{city}', cityName);
@@ -253,23 +305,22 @@ function renderStoryStep() {
   $('tech-formula').textContent = info.formula;
   $('tech-note').textContent = info.techNote;
 
-  // Previous / Next buttons
   const prevBtn = $('btn-prev-step');
   const nextBtn = $('btn-next-step');
+  prevBtn.textContent = tr('prevStep');
   prevBtn.disabled = idx <= 0;
   if (idx < ALGO_ORDER.length - 1) {
-    const nextInfo = ALGO_META[ALGO_ORDER[idx + 1]];
+    const nextInfo = getAlgoText(ALGO_ORDER[idx + 1], state.lang);
     nextBtn.disabled = false;
-    nextBtn.textContent = `Siguiente: ${nextInfo.shortName} →`;
+    nextBtn.textContent = tr('nextStep', { algo: nextInfo.shortName });
   } else {
     nextBtn.disabled = false;
-    nextBtn.textContent = 'Ver duelo Dijkstra vs CH →';
+    nextBtn.textContent = tr('nextToDuel');
   }
 }
 
 function selectStoryAlgorithm(id) {
   state.algorithm = id;
-  // Auto-switch to clean 2D for steps 1–4 and dramatic 3D for CH (step 5)
   setTilt(id === 'ch', true);
   if (state.mode !== 'single') {
     setMode('single');
@@ -312,11 +363,12 @@ function renderBenchmarkBars() {
 
   box.innerHTML = state.benchmarkRows
     .map((r) => {
-      const m = ALGO_META[r.algorithm];
+      const m = getAlgoText(r.algorithm, state.lang);
       const pct = Math.max(1.5, (r.nodesSettled / maxNodes) * 100);
       const ratio = dijkNodes / Math.max(1, r.nodesSettled);
       const isSelected = state.mode === 'single' && state.algorithm === r.algorithm;
-      const ratioText = r.algorithm === 'dijkstra' ? 'base' : `${ratio.toFixed(1)}× menos`;
+      const ratioText =
+        r.algorithm === 'dijkstra' ? tr('benchBase') : tr('benchRatio', { ratio: ratio.toFixed(1) });
       return `
         <div class="bench-row ${isSelected ? 'active' : ''}" data-algo="${r.algorithm}">
           <div class="bench-head">
@@ -351,11 +403,12 @@ async function runBenchmarkAll() {
 function updateStaticScoreboardMeta() {
   const dijkRow = state.benchmarkRows.find((r) => r.algorithm === 'dijkstra');
   const dijkNodes = dijkRow ? dijkRow.nodesSettled : 0;
+  const cityName = state.meta?.name || 'Madrid';
 
   if (state.mode === 'single' && state.singleResult) {
     const r = state.singleResult;
-    const m = ALGO_META[r.algorithm];
-    $('score-title').textContent = `CRUCES MIRADOS · ${m.shortName.toUpperCase()}`;
+    const m = getAlgoText(r.algorithm, state.lang);
+    $('score-title').textContent = tr('scoreLabelSingle', { algo: m.shortName.toUpperCase() });
     $('score-route-time').textContent = formatTime(r.travelTimeSec);
     $('score-route-dist').textContent = formatDist(r.distanceMeters);
     $('score-cpu').textContent = formatComputeMs(r.computeMs);
@@ -363,47 +416,53 @@ function updateStaticScoreboardMeta() {
     const badge = $('score-speedup');
     if (dijkNodes > 0 && r.algorithm !== 'dijkstra') {
       const ratio = dijkNodes / Math.max(1, r.nodesSettled);
-      badge.textContent = `${ratio.toFixed(1)}× menos`;
+      badge.textContent = tr('scoreRatio', { ratio: ratio.toFixed(1) });
       badge.classList.remove('hidden');
     } else {
       badge.classList.add('hidden');
     }
 
     $('tech-stats').textContent =
-      `Nodos: ${formatInt(r.nodesSettled)} (${((r.nodesSettled / state.graphInfo.numNodes) * 100).toFixed(1)}% de ${state.meta?.name || 'la ciudad'}) · ` +
-      `Aristas: ${formatInt(r.edgesRelaxed)} · CPU: ${formatComputeMs(r.computeMs)}` +
-      (r.shortcutsUnpacked > 0 ? ` · Shortcuts desempaquetados: ${r.shortcutsUnpacked}` : '');
+      tr('techStats', {
+        nodes: formatInt(r.nodesSettled),
+        pct: ((r.nodesSettled / state.graphInfo.numNodes) * 100).toFixed(1),
+        city: cityName,
+        edges: formatInt(r.edgesRelaxed),
+        cpu: formatComputeMs(r.computeMs),
+      }) + (r.shortcutsUnpacked > 0 ? tr('techShortcuts', { count: r.shortcutsUnpacked }) : '');
   } else if (state.mode === 'race' && state.raceResult) {
     const { left, right } = state.raceResult;
+    const mL = getAlgoText(left.algorithm, state.lang);
+    const mR = getAlgoText(right.algorithm, state.lang);
     const ratio =
       Math.max(left.nodesSettled, right.nodesSettled) /
       Math.max(1, Math.min(left.nodesSettled, right.nodesSettled));
-    $('score-title').textContent = `${ALGO_META[left.algorithm].shortName} VS ${ALGO_META[right.algorithm].shortName}`;
+    $('score-title').textContent = `${mL.shortName} VS ${mR.shortName}`;
     $('score-route-time').textContent = formatTime(left.travelTimeSec);
     $('score-route-dist').textContent = formatDist(left.distanceMeters);
-    $('score-cpu').textContent = `${formatComputeMs(right.computeMs)}`;
+    $('score-cpu').textContent = formatComputeMs(right.computeMs);
     const badge = $('score-speedup');
-    badge.textContent = `${ratio.toFixed(1)}× diferencia`;
+    badge.textContent = tr('scoreGap', { ratio: ratio.toFixed(1) });
     badge.classList.remove('hidden');
 
     $('race-summary').innerHTML = [left, right]
       .map((r) => {
-        const m = ALGO_META[r.algorithm];
+        const m = getAlgoText(r.algorithm, state.lang);
         return `
           <div class="race-stat-box" style="--card-color: ${m.color}">
             <span>${m.shortName}</span>
             <strong style="color: ${m.color}">${formatInt(r.nodesSettled)}</strong>
-            <span>cruces · ${formatComputeMs(r.computeMs)}</span>
+            <span>${tr('raceUnit', { cpu: formatComputeMs(r.computeMs) })}</span>
           </div>
         `;
       })
       .join('');
   } else if (state.mode === 'xray') {
-    $('score-title').textContent = `ESQUELETO CH · ${(state.meta?.name || '').toUpperCase()}`;
+    $('score-title').textContent = tr('scoreXrayTitle', { city: cityName.toUpperCase() });
     $('score-nodes').textContent = `Top ${Math.round((1 - state.xrayMinRank) * 100)}%`;
     $('score-speedup').classList.add('hidden');
-    $('score-route-time').textContent = `${formatInt(state.graphInfo.numNodes)} cruces`;
-    $('score-route-dist').textContent = `${formatInt(state.meta.stats.shortcuts)} atajos`;
+    $('score-route-time').textContent = tr('scoreNodesUnit', { n: formatInt(state.graphInfo.numNodes) });
+    $('score-route-dist').textContent = tr('scoreShortcutsUnit', { n: formatInt(state.meta.stats.shortcuts) });
     $('score-cpu').textContent = 'CH';
   }
 }
@@ -490,6 +549,7 @@ function syncPlaybackToGpu() {
 
   if (state.mode === 'single' && state.singleResult) {
     const r = state.singleResult;
+    const m = getAlgoText(r.algorithm, state.lang);
     const s0 = Math.min(r.maxStep, globalStep);
     const done = state.progress >= 0.999;
     const reveal = done ? Math.max(0.05, state.ribbonProgress) : 0;
@@ -497,12 +557,17 @@ function syncPlaybackToGpu() {
     updateRouteRevealOnMap(reveal);
     updateMeetingPin(r.meetingLonLat, done);
 
-    // Live ticking scoreboard counter!
     $('score-nodes').textContent = formatInt(s0);
-    $('scrub-label-left').textContent = `${ALGO_META[r.algorithm].shortName} · ${formatInt(s0)} / ${formatInt(r.maxStep)} cruces`;
-    $('scrub-label-right').textContent = done ? 'LISTO ✓' : 'Buscando…';
+    $('scrub-label-left').textContent = tr('scrubSingle', {
+      algo: m.shortName,
+      cur: formatInt(s0),
+      max: formatInt(r.maxStep),
+    });
+    $('scrub-label-right').textContent = done ? tr('scrubDone') : tr('scrubSearching');
   } else if (state.mode === 'race' && state.raceResult) {
     const { left, right } = state.raceResult;
+    const mL = getAlgoText(left.algorithm, state.lang);
+    const mR = getAlgoText(right.algorithm, state.lang);
     const sL = Math.min(left.maxStep, globalStep);
     const sR = Math.min(right.maxStep, globalStep);
     const anyDone = sL >= left.maxStep || sR >= right.maxStep;
@@ -514,11 +579,11 @@ function syncPlaybackToGpu() {
     $('score-nodes').textContent = `${formatInt(sL)} vs ${formatInt(sR)}`;
     const lDone = sL >= left.maxStep ? ' ✓' : '';
     const rDone = sR >= right.maxStep ? ' ✓' : '';
-    $('scrub-label-left').textContent = `${ALGO_META[left.algorithm].shortName}: ${formatInt(sL)}${lDone}`;
-    $('scrub-label-right').textContent = `${ALGO_META[right.algorithm].shortName}: ${formatInt(sR)}${rDone}`;
+    $('scrub-label-left').textContent = `${mL.shortName}: ${formatInt(sL)}${lDone}`;
+    $('scrub-label-right').textContent = `${mR.shortName}: ${formatInt(sR)}${rDone}`;
   } else {
-    $('scrub-label-left').textContent = 'Modo Rayos X';
-    $('scrub-label-right').textContent = 'Mueve el deslizador para filtrar calles';
+    $('scrub-label-left').textContent = tr('scrubXrayLeft');
+    $('scrub-label-right').textContent = tr('scrubXrayRight');
   }
 
   $('timeline-scrubber').value = String(Math.round(state.progress * 1000));
@@ -649,19 +714,19 @@ async function loadCity(cityId, isInitial = false) {
   $('city-select').value = entry.id;
 
   const metaResp = await fetch(resolveAssetUrl(entry.metaUrl));
-  if (!metaResp.ok) throw new Error(`No se encontró ${entry.metaUrl}`);
+  if (!metaResp.ok) throw new Error(`Missing ${entry.metaUrl}`);
   state.meta = await metaResp.json();
 
   if (isInitial) {
-    $('loading-status').textContent = `Cargando ${state.meta.name} (${(state.meta.stats.gzipBytes / 1e6).toFixed(1)} MB)…`;
+    $('loading-status').textContent = tr('loadingCity', {
+      city: state.meta.name,
+      mb: (state.meta.stats.gzipBytes / 1e6).toFixed(1),
+    });
   }
   state.graphInfo = await worker.call('LOAD_GRAPH', { url: resolveAssetUrl(state.meta.graphUrl) });
 
-  $('route-block-label').textContent = `Ruta en ${state.meta.name}`;
-  $('xray-city-label').textContent = `Esqueleto de ${state.meta.name} (CH)`;
-  document.title = `Waylens — ${state.meta.name}`;
+  applyStaticTranslations();
 
-  // Rebuild landmark markers for this city
   for (const item of landmarkMarkers) item.marker.remove();
   landmarkMarkers = state.graphInfo.landmarks.map((lm) => {
     const el = document.createElement('div');
@@ -691,6 +756,10 @@ async function loadCity(cityId, isInitial = false) {
 }
 
 function wireEvents() {
+  $('btn-lang').addEventListener('click', () => {
+    setLanguage(state.lang === 'es' ? 'en' : 'es');
+  });
+
   $('city-select').addEventListener('change', async (e) => {
     const nextId = e.target.value;
     const url = new URL(window.location.href);
@@ -704,7 +773,7 @@ function wireEvents() {
     const collapsed = rail.classList.toggle('mobile-collapsed');
     document.body.classList.toggle('sheet-collapsed', collapsed);
     const btn = $('btn-mobile-sheet');
-    btn.textContent = collapsed ? '▲ Guía' : '▼ Mapa';
+    btn.textContent = collapsed ? tr('mobileGuide') : tr('mobileMap');
     btn.setAttribute('aria-expanded', String(!collapsed));
     fitRouteInViewport();
   });
@@ -784,7 +853,6 @@ function wireEvents() {
 
   $('btn-random').addEventListener('click', pickRandomRoute);
   $('btn-fit').addEventListener('click', () => fitRouteInViewport());
-
   $('toggle-3d').addEventListener('click', () => setTilt(!state.tilt3D, true));
 
   $('toggle-all-arcs').addEventListener('click', (e) => {
@@ -846,8 +914,11 @@ function wireEvents() {
 
 async function init() {
   try {
+    applyStaticTranslations();
+    $('loading-status').textContent = tr('loadingDefault');
+
     const manifestResp = await fetch(resolveAssetUrl('data/cities.json'));
-    if (!manifestResp.ok) throw new Error('No se encontró data/cities.json');
+    if (!manifestResp.ok) throw new Error('Missing data/cities.json');
     state.manifest = await manifestResp.json();
 
     const params = new URLSearchParams(window.location.search);
@@ -894,18 +965,14 @@ async function init() {
       paint: { 'line-color': '#fff6e0', 'line-width': 2.8, 'line-opacity': 0.98 },
     });
 
-    originMarker = new maplibregl.Marker({
-      element: createPinElement('A · Origen', 'origin'),
-      draggable: true,
-    })
+    originPinEl = createPinElement(tr('pinOrigin'), 'origin');
+    originMarker = new maplibregl.Marker({ element: originPinEl, draggable: true })
       .setLngLat([-3.7035, 40.4169])
       .addTo(map);
     originMarker.on('dragend', () => setEndpointFromLngLat('origin', originMarker.getLngLat()));
 
-    destMarker = new maplibregl.Marker({
-      element: createPinElement('B · Destino', 'dest'),
-      draggable: true,
-    })
+    destPinEl = createPinElement(tr('pinDest'), 'dest');
+    destMarker = new maplibregl.Marker({ element: destPinEl, draggable: true })
       .setLngLat([-3.6883, 40.4530])
       .addTo(map);
     destMarker.on('dragend', () => setEndpointFromLngLat('dest', destMarker.getLngLat()));
