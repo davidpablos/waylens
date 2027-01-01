@@ -2,7 +2,7 @@
 <html lang="es">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Waylens — Cómo encuentran rutas los mapas modernos</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -31,12 +31,17 @@
       </div>
     </div>
 
-    <!-- Single Clean Left Story & Control Panel -->
-    <aside class="story-rail">
+    <!-- Single Clean Left Story Panel (becomes collapsible bottom sheet on mobile) -->
+    <aside id="story-rail" class="story-rail">
       <header class="rail-header">
         <div class="masthead-row">
-          <h1 class="wordmark">WAYLENS</h1>
-          <select id="city-select" class="city-select" aria-label="Elegir ciudad"></select>
+          <div class="masthead-left">
+            <h1 class="wordmark">WAYLENS</h1>
+            <select id="city-select" class="city-select" aria-label="Elegir ciudad"></select>
+          </div>
+          <button id="btn-mobile-sheet" class="mobile-sheet-toggle mono" aria-expanded="true">
+            ▼ Mapa
+          </button>
         </div>
         <p class="rail-subtitle">Cómo calculan rutas los mapas en milisegundos</p>
       </header>

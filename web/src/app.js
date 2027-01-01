@@ -140,6 +140,10 @@ function updateRouteRevealOnMap(reveal) {
   });
 }
 
+function isMobileViewport() {
+  return window.innerWidth <= 768;
+}
+
 function fitRouteInViewport(pitchOverride = null) {
   if (!map) return;
   const [lonA, latA] = state.srcCoord;
@@ -147,8 +151,18 @@ function fitRouteInViewport(pitchOverride = null) {
   const sw = [Math.min(lonA, lonB), Math.min(latA, latB)];
   const ne = [Math.max(lonA, lonB), Math.max(latA, latB)];
   const pitch = pitchOverride !== null ? pitchOverride : state.tilt3D ? 42 : 0;
+
+  let padding;
+  if (isMobileViewport()) {
+    const collapsed = $('story-rail')?.classList.contains('mobile-collapsed');
+    const bottomPad = collapsed ? 130 : Math.round(window.innerHeight * 0.48) + 60;
+    padding = { top: 82, bottom: bottomPad, left: 36, right: 36 };
+  } else {
+    padding = { top: 90, bottom: 110, left: 390, right: 85 };
+  }
+
   map.fitBounds([sw, ne], {
-    padding: { top: 90, bottom: 110, left: 390, right: 85 },
+    padding,
     maxZoom: 13.6,
     pitch,
     bearing: pitch > 0 ? -10 : 0,
@@ -683,6 +697,22 @@ function wireEvents() {
     url.searchParams.set('city', nextId);
     window.history.replaceState({}, '', url);
     await loadCity(nextId, false);
+  });
+
+  $('btn-mobile-sheet').addEventListener('click', () => {
+    const rail = $('story-rail');
+    const collapsed = rail.classList.toggle('mobile-collapsed');
+    document.body.classList.toggle('sheet-collapsed', collapsed);
+    const btn = $('btn-mobile-sheet');
+    btn.textContent = collapsed ? '▲ Guía' : '▼ Mapa';
+    btn.setAttribute('aria-expanded', String(!collapsed));
+    fitRouteInViewport();
+  });
+
+  let resizeTimer = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => fitRouteInViewport(), 180);
   });
 
   document.querySelectorAll('.tab-btn').forEach((btn) => {
